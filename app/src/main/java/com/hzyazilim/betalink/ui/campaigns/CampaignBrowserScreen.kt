@@ -722,7 +722,8 @@ fun MyTestsHub() {
 private data class MyGroupProgress(
     val group: com.hzyazilim.betalink.core.data.TesterGroup,
     val snapshot: com.hzyazilim.betalink.core.data.GroupSnapshot,
-    val checkinDates: Set<String>
+    val checkinDates: Set<String>,
+    val completionConfirmed: Boolean
 )
 
 @Composable
@@ -734,6 +735,7 @@ private fun MyGroupTestsScreen() {
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    var confirmingGroupId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refresh) {
         loading = true
@@ -746,7 +748,10 @@ private fun MyGroupTestsScreen() {
             val snapshot = snapshotResult.first
             if (snapshot != null) {
                 val checkins = withContext(Dispatchers.IO) { repository.groupCheckinDates(group.id) }
-                rows += MyGroupProgress(group, snapshot, checkins.first)
+                val completionConfirmed = if (snapshot.status == "completed") {
+                    withContext(Dispatchers.IO) { repository.groupCompletionConfirmed(group.id) }.first == true
+                } else false
+                rows += MyGroupProgress(group, snapshot, checkins.first, completionConfirmed)
             } else if (snapshotResult.second != null) {
                 message = snapshotResult.second
             }
@@ -794,17 +799,53 @@ private fun MyGroupTestsScreen() {
                             },
                             color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp
                         )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) { repository.checkInGroupToday(item.group.id) }
-                                    message = result.second ?: if (result.first == true) "Bugünkü grup test bildirimin kaydedildi." else "Bugünkü bildirimin zaten kayıtlı."
-                                    if (result.second == null) refresh++
-                                }
-                            },
-                            enabled = !checkedToday && item.snapshot.status in listOf("running", "paused"),
-                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
-                        ) { Text(if (checkedToday) "Bugünkü bildirim gönderildi" else "Bugün test yaptığımı bildir") }
+                        if (item.snapshot.status == "completed") {
+                            if (item.completionConfirmed) {
+                                Text("Test sürecini bitirdim ✓ · Onayın kaydedildi.", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
+                            } else {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            if (confirmingGroupId != null) return@launch
+                                            confirmingGroupId = item.group.id
+                                            try {
+                                                val result = withContext(Dispatchers.IO) { repository.confirmGroupTestCompleted(item.group.id) }
+                                                message = result.second ?: if (result.first == true) "Bu grubun test bitirme onayı kaydedildi." else "Bitirme onayın zaten kayıtlı."
+                                                if (result.second == null) {
+                                                    progress = progress.map { current ->
+                                                        if (current.group.id == item.group.id) current.copy(completionConfirmed = true) else current
+                                                    }
+                                                }
+                                            } finally {
+                                                confirmingGroupId = null
+                                            }
+                                        }
+                                    },
+                                    enabled = confirmingGroupId == null,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
+                                ) { Text(if (confirmingGroupId == item.group.id) "Kaydediliyor…" else "Test sürecini bitirdim") }
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { repository.checkInGroupToday(item.group.id) }
+                                        message = result.second ?: if (result.first == true) "Bugünkü grup test bildirimin kaydedildi." else "Bugünkü bildirimin zaten kayıtlı."
+                                        if (result.second == null) refresh++
+                                    }
+                                },
+                                enabled = !checkedToday && item.snapshot.status == "running",
+                                modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
+                            ) {
+                                Text(
+                                    when {
+                                        checkedToday -> "Bugünkü bildirim gönderildi"
+                                        item.snapshot.status == "paused" -> "Grup duraklatıldı · Bildirim gerekmiyor"
+                                        else -> "Bugün test yaptığımı bildir"
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
