@@ -341,6 +341,8 @@ private fun CampaignTaskDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<CampaignTask>>(emptyList()) }
+    var taskNotes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var taskSubmittingId by remember { mutableStateOf<String?>(null) }
     var bugDescription by remember { mutableStateOf("") }
     var bugSeverity by remember { mutableStateOf("medium") }
     var bugSteps by remember { mutableStateOf("") }
@@ -360,6 +362,7 @@ private fun CampaignTaskDialog(
     LaunchedEffect(campaign.id) {
         val result = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
         tasks = result.first
+        taskNotes = result.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
         result.second?.let(onMessage)
         val clock = withContext(Dispatchers.IO) { repository.trackingSnapshot(campaign.id) }
         tracking = clock.first
@@ -425,20 +428,58 @@ private fun CampaignTaskDialog(
                     }
                     if (loading) item { CircularProgressIndicator() }
                     items(tasks, key = { it.id }) { task ->
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(task.title, style = MaterialTheme.typography.titleSmall)
                             Text(task.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            if (task.completed) Text("Görev gönderildi / onaylandı", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-                            else TextButton(onClick = {
-                                scope.launch {
-                                    val error = withContext(Dispatchers.IO) { repository.submitTask(task.id, "Görev tamamlandı.") }
-                                    onMessage(error ?: "Görev tamamlanması geliştirici onayına gönderildi.")
-                                    if (error == null) {
-                                        val updated = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
-                                        tasks = updated.first
-                                    }
+                            when (task.submissionStatus) {
+                                "approved" -> Text("Geliştirici tarafından onaylandı ✓", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                                "submitted" -> Text("Gönderildi · Geliştirici incelemesi bekleniyor", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                                "needs_changes" -> Text(
+                                    "Düzeltme istendi: ${task.submissionNotes.ifBlank { "Görev açıklamasını kontrol edip yeniden gönder." }}",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            if (!task.completed) {
+                                OutlinedTextField(
+                                    value = taskNotes[task.id].orEmpty(),
+                                    onValueChange = { value -> taskNotes = taskNotes + (task.id to value.take(2000)) },
+                                    label = { Text(if (task.submissionStatus == "needs_changes") "Düzeltme açıklaman" else "Test notun (isteğe bağlı)") },
+                                    minLines = 2,
+                                    enabled = taskSubmittingId != task.id,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            if (taskSubmittingId != null) return@launch
+                                            taskSubmittingId = task.id
+                                            try {
+                                                val note = taskNotes[task.id].orEmpty().ifBlank { "Görev tamamlandı." }
+                                                val error = withContext(Dispatchers.IO) { repository.submitTask(task.id, note) }
+                                                onMessage(error ?: if (task.submissionStatus == "needs_changes") "Düzeltme tekrar gönderildi." else "Görev geliştirici onayına gönderildi.")
+                                                if (error == null) {
+                                                    val updated = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
+                                                    tasks = updated.first
+                                                    taskNotes = updated.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
+                                                }
+                                            } finally {
+                                                taskSubmittingId = null
+                                            }
+                                        }
+                                    },
+                                    enabled = taskSubmittingId == null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        when {
+                                            taskSubmittingId == task.id -> "Gönderiliyor…"
+                                            task.submissionStatus == "needs_changes" -> "Düzeltmeyi tekrar gönder"
+                                            else -> "Tamamlandı olarak gönder"
+                                        }
+                                    )
                                 }
-                            }) { Text("Tamamlandı olarak gönder") }
+                            }
                         }
                     }
                     item {
