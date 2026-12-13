@@ -35,7 +35,7 @@ begin
     ) then raise exception 'Bu grubun 14 günlük test süreci henüz tamamlanmadı.'; end if;
     if not exists (
         select 1 from public.group_members gm
-        where gm.group_id = p_group_id and gm.user_id = uid and gm.status = 'approved'
+        where gm.group_id = p_group_id and gm.user_id = uid and gm.member_role = 'member' and gm.status = 'approved'
     ) then raise exception 'Bu grubun onaylı üyesi değilsin.'; end if;
     insert into public.group_test_completion_confirmations(group_id, user_id)
     values (p_group_id, uid)
