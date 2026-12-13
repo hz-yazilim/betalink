@@ -28,7 +28,7 @@ data class GroupInvitation(
     val inviterId: String, val message: String, val token: String, val createdAt: String
 )
 data class GroupTestEmail(val displayName: String, val email: String)
-data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>, val myCompletionConfirmed: Boolean = false)
+data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>)
 data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean)
 data class CampaignTracking(val status: String, val elapsedDays: Int, val requiredDays: Int, val activeTesters: Int, val requiredTesters: Int, val startedAt: String? = null)
 data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String)
@@ -408,8 +408,7 @@ class CampaignRepository(context: Context) {
             row.optString("started_at").takeIf { it.isNotBlank() && it != "null" },
             row.optBoolean("my_email_shared"),
             row.optString("my_play_test_email"),
-            emails,
-            row.optBoolean("my_completion_confirmed", false)
+            emails
         ) to null
     }
 
