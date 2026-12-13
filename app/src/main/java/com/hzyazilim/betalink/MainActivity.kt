@@ -555,14 +555,14 @@ private fun HomeScreen(
                             Text("Kampanya bildirimi", color = Color(0xFF9AA3B8), fontSize = 10.sp)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(summary.pendingTasks.toString(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("Bekleyen görev", color = Color(0xFF9AA3B8), fontSize = 10.sp)
+                            Text((summary.pendingTasks + summary.pendingGroupCompletions).toString(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Görev / bitirme onayı", color = Color(0xFF9AA3B8), fontSize = 10.sp)
                         }
                     }
-                    val pending = summary.pendingGroupCheckins + summary.pendingCampaignCheckins + summary.pendingTasks
+                    val pending = summary.pendingGroupCheckins + summary.pendingCampaignCheckins + summary.pendingTasks + summary.pendingGroupCompletions
                     Text(
                         if (pending == 0) "Bugün için bekleyen test işlemin görünmüyor."
-                        else "Bugün ${pending} test işlemin bekliyor. Önce günlük bildirimlerini ve görevlerini tamamla.",
+                        else "Bugün ${pending} test işlemin veya grup bitirme onayın bekliyor. Testlerim ve Gruplarım bölümlerini kontrol et.",
                         color = Color(0xFF9AA3B8), fontSize = 12.sp, lineHeight = 18.sp
                     )
                 } ?: Text(
