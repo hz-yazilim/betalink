@@ -18,7 +18,7 @@ on public.group_test_completion_confirmations
 for select to authenticated
 using (user_id = (select auth.uid()));
 
-create or replace function public.betalink_group_confirm_test_completed(p_group_id uuid)
+create or replace function private.betalink_group_confirm_test_completed(p_group_id uuid)
 returns boolean
 language plpgsql
 security definer
@@ -45,6 +45,17 @@ begin
 end;
 $fn$;
 
+revoke all on function private.betalink_group_confirm_test_completed(uuid) from public, anon;
+grant execute on function private.betalink_group_confirm_test_completed(uuid) to authenticated;
+
+create or replace function public.betalink_group_confirm_test_completed(p_group_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = public, private, pg_temp
+as $fn$
+    select private.betalink_group_confirm_test_completed(p_group_id);
+$fn$;
 revoke all on function public.betalink_group_confirm_test_completed(uuid) from public, anon;
 grant execute on function public.betalink_group_confirm_test_completed(uuid) to authenticated;
 
@@ -61,7 +72,7 @@ as $fn$
     );
 $fn$;
 revoke all on function private.betalink_group_completion_confirmed(uuid) from public, anon, authenticated;
-create or replace function public.betalink_group_is_completion_confirmed(p_group_id uuid)
+create or replace function private.betalink_group_is_completion_confirmed(p_group_id uuid)
 returns boolean
 language sql
 stable
@@ -72,6 +83,17 @@ as $fn$
         select 1 from public.group_test_completion_confirmations c
         where c.group_id = p_group_id and c.user_id = auth.uid()
     );
+$fn$;
+revoke all on function private.betalink_group_is_completion_confirmed(uuid) from public, anon;
+grant execute on function private.betalink_group_is_completion_confirmed(uuid) to authenticated;
+
+create or replace function public.betalink_group_is_completion_confirmed(p_group_id uuid)
+returns boolean
+language sql
+security invoker
+set search_path = public, private, pg_temp
+as $fn$
+    select private.betalink_group_is_completion_confirmed(p_group_id);
 $fn$;
 revoke all on function public.betalink_group_is_completion_confirmed(uuid) from public, anon;
 grant execute on function public.betalink_group_is_completion_confirmed(uuid) to authenticated;
