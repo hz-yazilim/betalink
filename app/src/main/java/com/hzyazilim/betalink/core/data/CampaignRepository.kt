@@ -43,7 +43,7 @@ data class TaskSubmission(val id: String, val taskTitle: String, val testerId: S
 data class FeedbackItem(val id: String, val testerId: String, val rating: Int?, val body: String, val status: String, val reply: String?)
 data class BetalinkNotification(val id: String, val title: String, val body: String, val read: Boolean, val createdAt: String)
 data class BetaWallet(val balance: Int, val lifetimeEarned: Int, val completedSupportTests: Int)
-data class DailyDashboardSummary(val activeGroups: Int, val groupsCheckedToday: Int, val activeCampaigns: Int, val campaignsCheckedToday: Int, val pendingTasks: Int) {
+data class DailyDashboardSummary(val activeGroups: Int, val groupsCheckedToday: Int, val pendingGroupCompletions: Int, val activeCampaigns: Int, val campaignsCheckedToday: Int, val pendingTasks: Int) {
     val pendingGroupCheckins: Int get() = (activeGroups - groupsCheckedToday).coerceAtLeast(0)
     val pendingCampaignCheckins: Int get() = (activeCampaigns - campaignsCheckedToday).coerceAtLeast(0)
 }
@@ -741,6 +741,7 @@ class CampaignRepository(context: Context) {
             DailyDashboardSummary(
                 activeGroups = row.optInt("active_groups"),
                 groupsCheckedToday = row.optInt("groups_checked_today"),
+                pendingGroupCompletions = row.optInt("pending_group_completions"),
                 activeCampaigns = row.optInt("active_campaigns"),
                 campaignsCheckedToday = row.optInt("campaigns_checked_today"),
                 pendingTasks = row.optInt("pending_tasks")
