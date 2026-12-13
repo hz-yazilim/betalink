@@ -898,7 +898,7 @@ private fun DeveloperReviewDialog(
                         var correctionNote by remember(submission.id) { mutableStateOf(submission.reviewNotes) }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(submission.taskTitle, style = MaterialTheme.typography.bodyMedium)
-                            Text("Tester ${submission.testerId.take(8)}… · ${submission.status}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text("Tester ${submission.testerId.take(8)}… · " + when (submission.status) { "submitted" -> "İncelemede"; "needs_changes" -> "Düzeltme bekliyor"; "approved" -> "Onaylandı"; else -> submission.status }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             if (submission.notes.isNotBlank()) Text("Tester notu: ${submission.notes}", fontSize = 11.sp)
                             if (submission.reviewNotes.isNotBlank()) Text("Düzeltme açıklaması: ${submission.reviewNotes}", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                             if (submission.status == "submitted") {
@@ -933,7 +933,7 @@ private fun DeveloperReviewDialog(
                     items(feedbackItems, key = { it.id }) { item ->
                         var reply by remember(item.id) { mutableStateOf(item.reply.orEmpty()) }
                         Column {
-                            Text("${item.rating ?: "—"}/5 · ${item.status}", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                            Text("${item.rating ?: "—"}/5 · " + if (item.status == "resolved") "Çözüldü" else "Açık", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                             Text(item.body, fontSize = 13.sp)
                             Row {
                                 TextButton(onClick = {
