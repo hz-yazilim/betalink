@@ -1192,7 +1192,7 @@ private fun DeveloperCampaignsScreen() {
                             Text(applicant.displayName.ifBlank { "Betalink kullanıcısı" }, style = MaterialTheme.typography.titleSmall)
                             Text("Hesap Gmail\u0027i: " + applicant.accountEmail.ifBlank { "Kullanıcı paylaşmamış" }, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                             Text("İletişim e-postası: " + applicant.email.ifBlank { "Paylaşılmamış" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                            Text("Durum: " + when(applicant.status) { "applied" -> "Başvurdu"; "accepted" -> "Kabul edildi"; "waitlisted" -> "Yedek listede"; "rejected" -> "Reddedildi"; else -> applicant.status }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text("Durum: " + when(applicant.status) { "applied" -> "Başvurdu · İnceleniyor"; "accepted" -> "Kabul edildi"; "waitlisted", "backup" -> "Yedek tester"; "opted_in" -> "Play testine katıldı"; "active" -> "Test devam ediyor"; "completed" -> "Testi tamamladı"; "dropped" -> "Testi yarıda bıraktı"; "rejected" -> "Başvuru reddedildi"; else -> "Durum: ${applicant.status}" }, color = when(applicant.status) { "completed" -> MaterialTheme.colorScheme.secondary; "dropped", "rejected" -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant }, fontSize = 11.sp)
                             TextButton(onClick = { reliabilityTesterId = applicant.testerId }) { Text("Güvenilirlik profilini görüntüle") }
                             if (applicant.status == "applied" || applicant.status == "waitlisted") {
                                 Row {
