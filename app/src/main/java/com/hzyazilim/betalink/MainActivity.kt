@@ -99,6 +99,7 @@ import androidx.core.content.ContextCompat
 import com.hzyazilim.betalink.core.auth.BetalinkUser
 import com.hzyazilim.betalink.core.data.BetaWallet
 import com.hzyazilim.betalink.core.data.CampaignRepository
+import com.hzyazilim.betalink.core.data.DailyDashboardSummary
 import com.hzyazilim.betalink.core.data.TesterReliability
 import com.hzyazilim.betalink.ui.admin.AdminScreen
 import com.hzyazilim.betalink.ui.auth.AuthGate
@@ -482,11 +483,19 @@ private fun HomeScreen(
     val repository = remember(context) { CampaignRepository(context) }
     var wallet by remember { mutableStateOf<BetaWallet?>(null) }
     var walletMessage by remember { mutableStateOf<String?>(null) }
+    var dailySummary by remember { mutableStateOf<DailyDashboardSummary?>(null) }
+    var dailySummaryMessage by remember { mutableStateOf<String?>(null) }
+    var dashboardRefresh by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) { repository.walletSnapshot() }
         wallet = result.first
         walletMessage = result.second
+    }
+    LaunchedEffect(dashboardRefresh) {
+        val result = withContext(Dispatchers.IO) { repository.dailyDashboardSummary() }
+        dailySummary = result.first
+        dailySummaryMessage = result.second
     }
 
     Column(
@@ -535,10 +544,37 @@ private fun HomeScreen(
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("BUGÜNKÜ TEST ADIMIN", color = Color(0xFF2EE6A8), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Testlerini yarım bırakma.", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("Aktif kampanyalarını, grup katılım bildirimlerini ve bekleyen görevlerini tek yerden kontrol et.", color = Color(0xFF9AA3B8), fontSize = 12.sp, lineHeight = 18.sp)
+                dailySummary?.let { summary ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${summary.groupsCheckedToday}/${summary.activeGroups}", color = Color(0xFF2EE6A8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Grup bildirimi", color = Color(0xFF9AA3B8), fontSize = 10.sp)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("${summary.campaignsCheckedToday}/${summary.activeCampaigns}", color = Color(0xFF2EE6A8), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Kampanya bildirimi", color = Color(0xFF9AA3B8), fontSize = 10.sp)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(summary.pendingTasks.toString(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("Bekleyen görev", color = Color(0xFF9AA3B8), fontSize = 10.sp)
+                        }
+                    }
+                    val pending = summary.pendingGroupCheckins + summary.pendingCampaignCheckins + summary.pendingTasks
+                    Text(
+                        if (pending == 0) "Bugün için bekleyen test işlemin görünmüyor."
+                        else "Bugün ${pending} test işlemin bekliyor. Önce günlük bildirimlerini ve görevlerini tamamla.",
+                        color = Color(0xFF9AA3B8), fontSize = 12.sp, lineHeight = 18.sp
+                    )
+                } ?: Text(
+                    dailySummaryMessage ?: "Günlük test özeti yükleniyor…",
+                    color = Color(0xFF9AA3B8), fontSize = 12.sp
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = onMyTests, modifier = Modifier.weight(1f)) { Text("Testlerim") }
                     OutlinedButton(onClick = onGroups, modifier = Modifier.weight(1f)) { Text("Gruplarım") }
+                }
+                if (dailySummaryMessage != null) {
+                    TextButton(onClick = { dashboardRefresh++ }) { Text("Özeti tekrar yükle") }
                 }
             }
         }
