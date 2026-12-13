@@ -388,7 +388,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                                 Text("Son bildirimlerin: " + groupCheckins.sortedDescending().take(7).joinToString(" · "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        if (snapshot.status == "completed") {
+                        if (snapshot.status == "completed" && !group.isCreator) {
                             if (completionConfirmed) {
                                 Text("Test sürecini bitirdim ✓ · Onayın kaydedildi.", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                             } else {
