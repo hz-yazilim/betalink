@@ -258,7 +258,7 @@ private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myT
                     Text("Test için başvur")
                 }
             } else {
-                Text("Başvuru durumu: ${campaign.membershipStatus ?: "bilinmiyor"}", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                Text("Başvuru durumu: " + when (campaign.membershipStatus) { "applied" -> "İnceleniyor"; "accepted" -> "Kabul edildi"; "waitlisted", "backup" -> "Yedek tester"; "opted_in" -> "Play testine katıldı"; "active" -> "Test devam ediyor"; "completed" -> "Test tamamlandı"; "dropped" -> "Test yarıda bırakıldı"; "rejected" -> "Reddedildi"; else -> "Bilinmiyor" }, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                 if (campaign.membershipStatus != null) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = shareAccountEmail, onCheckedChange = { shareAccountEmail = it })
