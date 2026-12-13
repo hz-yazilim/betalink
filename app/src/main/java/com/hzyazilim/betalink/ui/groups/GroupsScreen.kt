@@ -38,6 +38,7 @@ import com.hzyazilim.betalink.ui.wallet.WalletStatusCard
 import com.hzyazilim.betalink.core.data.TesterGroup
 import com.hzyazilim.betalink.core.data.GroupMember
 import com.hzyazilim.betalink.core.data.GroupSnapshot
+import com.hzyazilim.betalink.core.data.GroupManagementSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +66,8 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
     var groupCheckins by remember { mutableStateOf<Set<String>>(emptySet()) }
     var completionConfirmed by remember { mutableStateOf(false) }
     var completionConfirming by remember { mutableStateOf(false) }
+    var managementSnapshot by remember { mutableStateOf<GroupManagementSnapshot?>(null) }
+    var managementError by remember { mutableStateOf<String?>(null) }
     var groupSearch by remember { mutableStateOf("") }
 
     LaunchedEffect(refresh) {
@@ -212,6 +215,14 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                                             completionConfirmed = if (result.first?.status == "completed") {
                                                 withContext(Dispatchers.IO) { repository.groupCompletionConfirmed(group.id) }.first == true
                                             } else false
+                                            if (group.isCreator) {
+                                                val management = withContext(Dispatchers.IO) { repository.groupManagementSnapshot(group.id) }
+                                                managementSnapshot = management.first
+                                                managementError = management.second
+                                            } else {
+                                                managementSnapshot = null
+                                                managementError = null
+                                            }
                                             shareEmail = result.first?.myEmailShared ?: false
                                             playTestEmail = result.first?.myPlayTestEmail ?: ""
                                             shareAccountEmail = withContext(Dispatchers.IO) { repository.groupAccountEmailConsent(group.id) }.first
@@ -293,7 +304,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
             onDismissRequest = { testGroup = null },
             title = { Text(group.name + " · Test süreci") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (snapshotLoading || snapshot == null) {
                         CircularProgressIndicator()
                     } else {
@@ -314,6 +325,47 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                             progress = { snapshot.elapsedDays.toFloat() / snapshot.requiredDays.coerceAtLeast(1) },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        if (group.isCreator) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text("GRUP YÖNETİM ÖZETİ", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
+                                    managementError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                                    managementSnapshot?.let { summary ->
+                                        Text("Günlük katılım: ${summary.checkedInToday}/${summary.approvedMembers} tester")
+                                        Text("Yedek sırası: ${summary.pendingMembers} kişi")
+                                        if (snapshot.status == "completed") {
+                                            Text("Test bitirme onayı: ${summary.completionConfirmedCount}/${summary.approvedMembers} tester")
+                                        }
+                                        Text("TESTER DURUMLARI", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp)
+                                        summary.members.forEach { member ->
+                                            Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                                Text(member.displayName, style = MaterialTheme.typography.labelLarge)
+                                                val state = when {
+                                                    member.status == "pending" -> "Yedek sırada"
+                                                    snapshot.status == "completed" && member.completionConfirmed -> "Test bitirme onayı verdi"
+                                                    snapshot.status == "completed" -> "Bitirme onayı bekleniyor"
+                                                    member.checkedInToday -> "Bugünkü bildirimi tamamladı"
+                                                    else -> "Bugünkü bildirimi bekleniyor"
+                                                }
+                                                Text(state, color = if (member.checkedInToday || member.completionConfirmed) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                                if (member.missedDays > 0) Text("Devamsızlık: ${member.missedDays} gün", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+                                                member.lastCheckin?.let { Text("Son bildirim: $it", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) }
+                                            }
+                                        }
+                                    } ?: Text("Grup yönetim özeti yüklenemedi.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val refreshed = withContext(Dispatchers.IO) { repository.groupManagementSnapshot(group.id) }
+                                            managementSnapshot = refreshed.first
+                                            managementError = refreshed.second
+                                        }
+                                    }) { Text("Yönetim özetini yenile") }
+                                }
+                            }
+                        }
                         val todayUtc = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                             .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
                         val checkedToday = todayUtc in groupCheckins
