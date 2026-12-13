@@ -28,7 +28,7 @@ data class GroupInvitation(
     val inviterId: String, val message: String, val token: String, val createdAt: String
 )
 data class GroupTestEmail(val displayName: String, val email: String)
-data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>)
+data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>, val myCompletionConfirmed: Boolean = false)
 data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean)
 data class CampaignTracking(val status: String, val elapsedDays: Int, val requiredDays: Int, val activeTesters: Int, val requiredTesters: Int, val startedAt: String? = null)
 data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String)
@@ -408,7 +408,8 @@ class CampaignRepository(context: Context) {
             row.optString("started_at").takeIf { it.isNotBlank() && it != "null" },
             row.optBoolean("my_email_shared"),
             row.optString("my_play_test_email"),
-            emails
+            emails,
+            row.optBoolean("my_completion_confirmed", false)
         ) to null
     }
 
@@ -956,6 +957,18 @@ class CampaignRepository(context: Context) {
         val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
         val (status, body) = call("/rest/v1/rpc/betalink_group_daily_check_in", "POST", token,
             JSONObject().put("p_group_id", groupId).put("p_note", "Uygulama içi günlük grup testi bildirimi"))
+        if (status !in 200..299) return null to message(body)
+        return body.trim().equals("true", ignoreCase = true) to null
+    }
+
+    fun confirmGroupTestCompleted(groupId: String): Pair<Boolean?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_group_confirm_test_completed",
+            "POST",
+            token,
+            JSONObject().put("p_group_id", groupId)
+        )
         if (status !in 200..299) return null to message(body)
         return body.trim().equals("true", ignoreCase = true) to null
     }
