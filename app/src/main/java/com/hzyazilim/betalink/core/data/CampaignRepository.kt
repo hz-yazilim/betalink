@@ -530,7 +530,7 @@ class CampaignRepository(context: Context) {
         val (status, response) = if (rows.length() > 0) {
             val id = rows.getJSONObject(0).getString("id")
             val body = JSONObject().put("status", "submitted").put("notes", note)
-                .put("review_notes", "").put("submitted_at", utcNow()).put("reviewed_at", JSONObject.NULL)
+                .put("submitted_at", utcNow()).put("reviewed_at", JSONObject.NULL)
             call("/rest/v1/task_completions?id=eq.$id", "PATCH", token, body)
         } else {
             val body = JSONObject().put("task_id", taskId).put("tester_id", userId).put("notes", note)
