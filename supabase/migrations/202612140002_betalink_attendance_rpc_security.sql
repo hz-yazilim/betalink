@@ -1,10 +1,6 @@
--- Keep the authenticated attendance RPC invoker-safe at the public API boundary.
--- The private SECURITY DEFINER implementation retains its owner check and row locks.
-alter function public.betalink_process_campaign_attendance(uuid) set schema private;
-
-revoke all on function private.betalink_process_campaign_attendance(uuid) from public, anon;
-grant execute on function private.betalink_process_campaign_attendance(uuid) to authenticated;
-
+-- The private implementation already has campaign-level advisory locking,
+-- last_absence_check_date idempotency, row locks, and owner authorization.
+-- Expose only an invoker-safe public wrapper.
 create or replace function public.betalink_process_campaign_attendance(p_campaign_id uuid)
 returns jsonb
 language sql
