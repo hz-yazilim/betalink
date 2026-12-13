@@ -505,3 +505,107 @@ as $fn$
 $fn$;
 revoke all on function public.betalink_tester_reliability_for_campaign(uuid, uuid) from public, anon;
 grant execute on function public.betalink_tester_reliability_for_campaign(uuid, uuid) to authenticated;
+
+-- Keep public tester profiles consistent with the group-aware private reliability view.
+create or replace function private.betalink_public_user_profile(p_user_id uuid)
+returns table (
+  user_id uuid,
+  display_name text,
+  bio text,
+  avatar_url text,
+  reputation_points integer,
+  beta_points integer,
+  tests_joined integer,
+  tests_completed integer,
+  tests_dropped integer,
+  daily_checkins integer,
+  missed_days integer,
+  attendance_percent integer,
+  same_group boolean
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select
+    p.user_id,
+    p.display_name,
+    p.bio,
+    p.avatar_url,
+    coalesce((select sum(re.points)::integer from public.reputation_events re where re.user_id = p.user_id), 0),
+    coalesce((select bw.balance from public.betalink_wallets bw where bw.user_id = p.user_id), 0),
+    (
+      select count(*)::integer from public.campaign_members cm
+      where cm.tester_id = p.user_id and cm.status in ('accepted','opted_in','active','completed','dropped')
+    ) + (
+      select count(*)::integer from public.group_members gm
+      where gm.user_id = p.user_id and gm.member_role = 'member' and gm.status in ('approved','removed')
+    ),
+    (
+      select count(*)::integer from public.campaign_members cm
+      where cm.tester_id = p.user_id and cm.status = 'completed'
+    ) + (
+      select count(*)::integer from public.group_members gm
+      join public.tester_groups tg on tg.id = gm.group_id
+      where gm.user_id = p.user_id and gm.member_role = 'member'
+        and gm.status = 'approved' and tg.tracking_status = 'completed'
+    ),
+    (
+      select count(*)::integer from public.campaign_members cm
+      where cm.tester_id = p.user_id and cm.status = 'dropped'
+    ) + (
+      select count(*)::integer from public.group_members gm
+      where gm.user_id = p.user_id and gm.member_role = 'member' and gm.status = 'removed'
+    ),
+    (
+      select count(*)::integer from public.campaign_daily_checkins dc where dc.tester_id = p.user_id
+    ) + (
+      select count(*)::integer from public.group_daily_checkins gd where gd.user_id = p.user_id
+    ),
+    coalesce((select sum(cm.missed_days)::integer from public.campaign_members cm where cm.tester_id = p.user_id), 0)
+      + coalesce((select sum(gm.missed_days)::integer from public.group_members gm
+          where gm.user_id = p.user_id and gm.member_role = 'member'), 0),
+    case
+      when (
+        (select count(*) from public.campaign_daily_checkins dc where dc.tester_id = p.user_id)
+        + (select count(*) from public.group_daily_checkins gd where gd.user_id = p.user_id)
+        + coalesce((select sum(cm.missed_days) from public.campaign_members cm where cm.tester_id = p.user_id), 0)
+        + coalesce((select sum(gm.missed_days) from public.group_members gm
+            where gm.user_id = p.user_id and gm.member_role = 'member'), 0)
+      ) = 0 then 0
+      else round(
+        100.0 * (
+          (select count(*) from public.campaign_daily_checkins dc where dc.tester_id = p.user_id)
+          + (select count(*) from public.group_daily_checkins gd where gd.user_id = p.user_id)
+        )::numeric / greatest(1, (
+          (select count(*) from public.campaign_daily_checkins dc where dc.tester_id = p.user_id)
+          + (select count(*) from public.group_daily_checkins gd where gd.user_id = p.user_id)
+          + coalesce((select sum(cm.missed_days) from public.campaign_members cm where cm.tester_id = p.user_id), 0)
+          + coalesce((select sum(gm.missed_days) from public.group_members gm
+              where gm.user_id = p.user_id and gm.member_role = 'member'), 0)
+        ))
+      )::integer
+    end,
+    exists (
+      select 1
+      from public.group_members mine
+      join public.group_members other_member on other_member.group_id = mine.group_id
+      where mine.user_id = (select auth.uid())
+        and other_member.user_id = p.user_id
+        and mine.status = 'approved'
+        and other_member.status = 'approved'
+    )
+  from public.profiles p
+  where p.user_id = p_user_id
+    and (select auth.uid()) is not null
+    and p.user_id <> (select auth.uid())
+    and not exists (
+      select 1 from public.blocked_users b
+      where (b.blocker_id = (select auth.uid()) and b.blocked_id = p.user_id)
+         or (b.blocker_id = p.user_id and b.blocked_id = (select auth.uid()))
+    );
+$function$;
+
+revoke all on function private.betalink_public_user_profile(uuid) from public, anon;
+grant execute on function private.betalink_public_user_profile(uuid) to authenticated;
