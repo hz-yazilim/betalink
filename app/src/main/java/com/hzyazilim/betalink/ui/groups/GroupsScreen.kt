@@ -334,7 +334,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                                     Text("GRUP YÖNETİM ÖZETİ", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
                                     managementError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
                                     managementSnapshot?.let { summary ->
-                                        Text("Günlük katılım: ${summary.checkedInToday}/${summary.approvedMembers} tester")
+                                        Text(if (snapshot.status == "running") "Günlük katılım: ${summary.checkedInToday}/${summary.approvedMembers} tester" else "Günlük katılım: Sayaç duraklatıldığı için bugün takip edilmiyor.")
                                         Text("Yedek sırası: ${summary.pendingMembers} kişi")
                                         if (snapshot.status == "completed") {
                                             Text("Test bitirme onayı: ${summary.completionConfirmedCount}/${summary.approvedMembers} tester")
