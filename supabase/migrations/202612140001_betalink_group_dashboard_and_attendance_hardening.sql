@@ -1,0 +1,271 @@
+-- Group-owner progress dashboard and idempotent daily attendance processing.
+-- This migration does not change BP amounts, group capacity, or the 14-day clock.
+
+create or replace function public.betalink_group_management_snapshot(p_group_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $fn$
+declare
+  uid uuid := auth.uid();
+  g public.tester_groups%rowtype;
+  result jsonb;
+begin
+  if uid is null then raise exception 'Oturum gerekli.'; end if;
+  select * into g from public.tester_groups where id = p_group_id;
+  if not found then raise exception 'Grup bulunamadı.'; end if;
+  if g.created_by <> uid then raise exception 'Bu grubun yönetim paneline erişim yetkin yok.'; end if;
+
+  select jsonb_build_object(
+    'group_id', g.id,
+    'tracking_status', g.tracking_status,
+    'required_members', g.required_members,
+    'required_days', g.required_days,
+    'started_at', g.started_at,
+    'completed_at', g.completed_at,
+    'approved_members', (
+      select count(*) from public.group_members gm
+      where gm.group_id = p_group_id and gm.member_role = 'member' and gm.status = 'approved'
+    ),
+    'pending_members', (
+      select count(*) from public.group_members gm
+      where gm.group_id = p_group_id and gm.member_role = 'member' and gm.status = 'pending'
+    ),
+    'checked_in_today', (
+      select count(*) from public.group_members gm
+      where gm.group_id = p_group_id and gm.member_role = 'member' and gm.status = 'approved'
+        and exists (
+          select 1 from public.group_daily_checkins dc
+          where dc.group_id = gm.group_id and dc.user_id = gm.user_id
+            and dc.checkin_date = (now() at time zone 'utc')::date
+        )
+    ),
+    'completion_confirmed_count', (
+      select count(*) from public.group_members gm
+      join public.group_test_completion_confirmations cc
+        on cc.group_id = gm.group_id and cc.user_id = gm.user_id
+      where gm.group_id = p_group_id and gm.member_role = 'member' and gm.status = 'approved'
+    ),
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', gm.user_id,
+        'display_name', coalesce(nullif(p.display_name, ''), 'Betalink kullanıcısı'),
+        'status', gm.status,
+        'missed_days', gm.missed_days,
+        'joined_at', gm.joined_at,
+        'checked_in_today', exists (
+          select 1 from public.group_daily_checkins dc
+          where dc.group_id = gm.group_id and dc.user_id = gm.user_id
+            and dc.checkin_date = (now() at time zone 'utc')::date
+        ),
+        'last_checkin', (
+          select max(dc.checkin_date) from public.group_daily_checkins dc
+          where dc.group_id = gm.group_id and dc.user_id = gm.user_id
+        ),
+        'completion_confirmed', exists (
+          select 1 from public.group_test_completion_confirmations cc
+          where cc.group_id = gm.group_id and cc.user_id = gm.user_id
+        )
+      ) order by case gm.status when 'approved' then 0 when 'pending' then 1 else 2 end, gm.joined_at)
+      from public.group_members gm
+      left join public.profiles p on p.user_id = gm.user_id
+      where gm.group_id = p_group_id and gm.member_role = 'member'
+        and gm.status in ('approved', 'pending')
+    ), '[]'::jsonb)
+  ) into result;
+
+  return result;
+end;
+$fn$;
+revoke all on function public.betalink_group_management_snapshot(uuid) from public, anon;
+grant execute on function public.betalink_group_management_snapshot(uuid) to authenticated;
+
+-- Store the last UTC day processed per membership so retries or overlapping
+-- scheduler invocations cannot increment absences twice for the same day.
+alter table public.campaign_members
+  add column if not exists last_attendance_processed_date date;
+alter table public.group_members
+  add column if not exists last_attendance_processed_date date;
+
+create or replace function public.betalink_process_campaign_attendance(p_campaign_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $fn$
+declare
+  v_actor uuid := auth.uid();
+  v_owner uuid;
+  v_yesterday date := ((now() at time zone 'utc')::date - 1);
+  v_missing integer := 0;
+  v_dropped integer := 0;
+  v_promoted integer := 0;
+  m record;
+  b record;
+begin
+  select developer_id into v_owner from public.campaigns where id = p_campaign_id;
+  if v_owner is null then raise exception 'Kampanya bulunamadı.'; end if;
+  if v_actor is not null and v_owner <> v_actor then raise exception 'Bu kampanyayı yönetme yetkin yok.'; end if;
+  if v_actor is null and current_user not in ('postgres','service_role','supabase_admin') then raise exception 'Oturum gerekli.'; end if;
+
+  for m in
+    select cm.id, cm.tester_id, cm.missed_days,
+      exists (
+        select 1 from public.campaign_daily_checkins dc
+        where dc.campaign_id = cm.campaign_id and dc.tester_id = cm.tester_id
+          and dc.checkin_date = v_yesterday
+      ) checked_yesterday
+    from public.campaign_members cm
+    where cm.campaign_id = p_campaign_id
+      and cm.status in ('active','opted_in','accepted')
+      and not cm.is_backup
+      and cm.last_attendance_processed_date is distinct from v_yesterday
+    order by cm.id
+    for update of cm skip locked
+  loop
+    update public.campaign_members
+      set last_attendance_processed_date = v_yesterday
+      where id = m.id;
+
+    if not m.checked_yesterday then
+      update public.campaign_members
+        set missed_days = missed_days + 1,
+            last_absence_notice_at = now(),
+            status = case when missed_days + 1 >= 2 then 'dropped' else status end
+        where id = m.id;
+      v_missing := v_missing + 1;
+
+      insert into public.notifications(recipient_id, notification_type, title, body)
+      values (
+        m.tester_id, 'attendance', 'Günlük test bildirimi eksik',
+        case when m.missed_days + 1 >= 2
+          then 'İki gün üst üste test bildirimi gelmediği için aktif kontenjanın boşaltıldı.'
+          else 'Dünkü test bildirimin henüz yok. Testini tamamlayıp günlük bildirimi gönder.'
+        end
+      );
+
+      if m.missed_days + 1 >= 2 then
+        v_dropped := v_dropped + 1;
+        select * into b
+        from public.campaign_members
+        where campaign_id = p_campaign_id
+          and is_backup
+          and status in ('applied','waitlisted')
+        order by joined_at asc
+        limit 1
+        for update skip locked;
+
+        if found then
+          update public.campaign_members
+            set status = 'active', is_backup = false, activated_at = now(), missed_days = 0
+            where id = b.id;
+          insert into public.notifications(recipient_id, notification_type, title, body)
+          values (b.tester_id, 'backup_promotion', 'Yedek tester olarak çağrıldın',
+            'Boşalan kontenjan için aktif tester olarak seçildin.');
+          v_promoted := v_promoted + 1;
+        end if;
+      end if;
+    else
+      update public.campaign_members set missed_days = 0 where id = m.id and missed_days <> 0;
+    end if;
+  end loop;
+
+  return jsonb_build_object('checked', v_missing, 'dropped', v_dropped, 'promoted', v_promoted, 'processed_date', v_yesterday);
+end;
+$fn$;
+
+create or replace function public.betalink_process_all_group_attendance()
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  g record;
+  m record;
+  b record;
+  n integer := 0;
+  v_yesterday date := ((now() at time zone 'utc')::date - 1);
+begin
+  if current_user not in ('postgres','service_role','supabase_admin') then
+    raise exception 'Sistem yetkisi gerekli.';
+  end if;
+
+  for g in
+    select tg.id from public.tester_groups tg where tg.tracking_status = 'running' order by tg.id
+  loop
+    for m in
+      select gm.id, gm.user_id, gm.missed_days,
+        exists (
+          select 1 from public.group_daily_checkins dc
+          where dc.group_id = gm.group_id and dc.user_id = gm.user_id
+            and dc.checkin_date = v_yesterday
+        ) checked_yesterday
+      from public.group_members gm
+      where gm.group_id = g.id and gm.status = 'approved'
+        and gm.member_role = 'member'
+        and gm.last_attendance_processed_date is distinct from v_yesterday
+      order by gm.id
+      for update of gm skip locked
+    loop
+      update public.group_members
+        set last_attendance_processed_date = v_yesterday
+        where id = m.id;
+
+      if not m.checked_yesterday then
+        update public.group_members set missed_days = missed_days + 1 where id = m.id;
+        insert into public.notifications(recipient_id, notification_type, title, body)
+        values (m.user_id, 'group_attendance', 'Grup günlük test bildirimin eksik',
+          'Dünkü grup test bildirimin bulunmuyor. Devam etmek için testini tamamlayıp günlük bildirimi gönder.');
+
+        if m.missed_days + 1 >= 2 then
+          update public.group_members
+            set status = 'removed', share_test_email = false, play_test_email = null
+            where id = m.id;
+          insert into public.notifications(recipient_id, notification_type, title, body)
+          values (m.user_id, 'group_membership', 'Grup kontenjanın boşaltıldı',
+            'İki gün üst üste günlük test bildirimi gelmediği için aktif grup kontenjanın yedek sıraya devredildi.');
+
+          select * into b
+          from public.group_members
+          where group_id = g.id and status = 'pending' and member_role = 'member'
+          order by joined_at asc
+          limit 1
+          for update skip locked;
+
+          if found then
+            update public.group_members set status = 'approved', missed_days = 0 where id = b.id;
+            insert into public.notifications(recipient_id, notification_type, title, body)
+            values (b.user_id, 'group_backup_promotion', 'Grup yedek listesinden çağrıldın',
+              'Boşalan grup kontenjanına alındın. Grup testine katılabilirsin.');
+          end if;
+        end if;
+      else
+        update public.group_members set missed_days = 0 where id = m.id and missed_days <> 0;
+      end if;
+      n := n + 1;
+    end loop;
+  end loop;
+  return n;
+end;
+$fn$;
+
+revoke all on function public.betalink_process_all_group_attendance() from public, anon, authenticated;
+revoke all on function public.betalink_process_campaign_attendance(uuid) from public, anon;
+grant execute on function public.betalink_process_campaign_attendance(uuid) to authenticated;
+
+-- Ensure there is exactly one daily job and that it invokes both campaign and group processing.
+do $cron$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    execute 'select cron.unschedule(jobid) from cron.job where jobname = ''betalink-daily-attendance''';
+    execute 'select cron.schedule(''betalink-daily-attendance'', ''15 9 * * *'', ''select public.betalink_process_all_attendance();'')';
+  else
+    raise notice 'pg_cron is not installed; configure betalink-daily-attendance externally at 09:15 UTC.';
+  end if;
+exception
+  when undefined_table or undefined_function then
+    raise notice 'pg_cron scheduler objects are unavailable; configure daily attendance externally at 09:15 UTC.';
+end;
+$cron$;
