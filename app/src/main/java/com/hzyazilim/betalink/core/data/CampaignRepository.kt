@@ -28,13 +28,25 @@ data class GroupInvitation(
     val inviterId: String, val message: String, val token: String, val createdAt: String
 )
 data class GroupTestEmail(val displayName: String, val email: String)
+data class GroupManagementMember(
+    val userId: String, val displayName: String, val status: String, val missedDays: Int,
+    val checkedInToday: Boolean, val lastCheckin: String?, val completionConfirmed: Boolean
+)
+data class GroupManagementSnapshot(
+    val approvedMembers: Int, val pendingMembers: Int, val checkedInToday: Int,
+    val completionConfirmedCount: Int, val members: List<GroupManagementMember>
+)
 data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>)
-data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean)
+data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean, val submissionStatus: String = "", val submissionNotes: String = "", val reviewNotes: String = "")
 data class CampaignTracking(val status: String, val elapsedDays: Int, val requiredDays: Int, val activeTesters: Int, val requiredTesters: Int, val startedAt: String? = null)
-data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String)
+data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String, val reviewNotes: String = "")
 data class FeedbackItem(val id: String, val testerId: String, val rating: Int?, val body: String, val status: String, val reply: String?)
 data class BetalinkNotification(val id: String, val title: String, val body: String, val read: Boolean, val createdAt: String)
 data class BetaWallet(val balance: Int, val lifetimeEarned: Int, val completedSupportTests: Int)
+data class DailyDashboardSummary(val activeGroups: Int, val groupsCheckedToday: Int, val pendingGroupCompletions: Int, val activeCampaigns: Int, val campaignsCheckedToday: Int, val pendingTasks: Int) {
+    val pendingGroupCheckins: Int get() = (activeGroups - groupsCheckedToday).coerceAtLeast(0)
+    val pendingCampaignCheckins: Int get() = (activeCampaigns - campaignsCheckedToday).coerceAtLeast(0)
+}
 data class TesterReliability(val testsJoined: Int, val testsCompleted: Int, val testsDropped: Int, val dailyCheckins: Int, val missedDays: Int, val reputationPoints: Int) {
     val attendancePercent: Int get() = if (dailyCheckins + missedDays == 0) 0 else (dailyCheckins * 100 / (dailyCheckins + missedDays)).coerceIn(0, 100)
 }
@@ -412,6 +424,42 @@ class CampaignRepository(context: Context) {
         ) to null
     }
 
+    fun groupManagementSnapshot(groupId: String): Pair<GroupManagementSnapshot?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_group_management_snapshot",
+            "POST",
+            token,
+            JSONObject().put("p_group_id", groupId)
+        )
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONObject(body)
+            val array = row.optJSONArray("members") ?: JSONArray()
+            val members = (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                GroupManagementMember(
+                    userId = item.optString("user_id"),
+                    displayName = item.optString("display_name", "Betalink kullanıcısı"),
+                    status = item.optString("status"),
+                    missedDays = item.optInt("missed_days"),
+                    checkedInToday = item.optBoolean("checked_in_today"),
+                    lastCheckin = item.optString("last_checkin").takeIf { it.isNotBlank() && it != "null" },
+                    completionConfirmed = item.optBoolean("completion_confirmed")
+                )
+            }
+            GroupManagementSnapshot(
+                approvedMembers = row.optInt("approved_members"),
+                pendingMembers = row.optInt("pending_members"),
+                checkedInToday = row.optInt("checked_in_today"),
+                completionConfirmedCount = row.optInt("completion_confirmed_count"),
+                members = members
+            ) to null
+        } catch (_: Exception) {
+            null to "Grup yönetim özeti okunamadı."
+        }
+    }
+
     fun trackingSnapshot(campaignId: String): Pair<CampaignTracking?, String?> {
         val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
         val (status, body) = call(
@@ -443,20 +491,31 @@ class CampaignRepository(context: Context) {
         )
         if (taskStatus !in 200..299) return emptyList<CampaignTask>() to message(taskBody)
         val (doneStatus, doneBody) = call(
-            "/rest/v1/task_completions?select=task_id,status&tester_id=eq.$userId",
+            "/rest/v1/task_completions?select=task_id,status,notes,review_notes,campaign_tasks!inner(campaign_id)&tester_id=eq.$userId&campaign_tasks.campaign_id=eq.$campaignId",
             "GET", token
         )
         if (doneStatus !in 200..299) return emptyList<CampaignTask>() to message(doneBody)
-        val done = mutableSetOf<String>()
+        val submissions = mutableMapOf<String, Triple<String, String, String>>()
         val doneArray = JSONArray(doneBody)
         for (i in 0 until doneArray.length()) {
             val row = doneArray.getJSONObject(i)
-            if (row.optString("status") in listOf("approved", "submitted")) done += row.optString("task_id")
+            submissions[row.optString("task_id")] = Triple(row.optString("status"), row.optString("notes"), row.optString("review_notes"))
         }
         val tasks = JSONArray(taskBody)
         return (0 until tasks.length()).map { i ->
             val j = tasks.getJSONObject(i)
-            CampaignTask(j.getString("id"), j.getString("title"), j.optString("description"), done.contains(j.getString("id")))
+            val submission = submissions[j.getString("id")]
+            val submissionStatus = submission?.first.orEmpty()
+            
+            CampaignTask(
+                j.getString("id"),
+                j.getString("title"),
+                j.optString("description"),
+                submissionStatus in listOf("approved", "submitted"),
+                submissionStatus,
+                submission?.second.orEmpty(),
+                submission?.third.orEmpty()
+            )
         } to null
     }
 
@@ -673,6 +732,25 @@ class CampaignRepository(context: Context) {
     }
 
 
+    fun dailyDashboardSummary(): Pair<DailyDashboardSummary?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call("/rest/v1/rpc/betalink_daily_dashboard", "POST", token, JSONObject())
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONObject(body)
+            DailyDashboardSummary(
+                activeGroups = row.optInt("active_groups"),
+                groupsCheckedToday = row.optInt("groups_checked_today"),
+                pendingGroupCompletions = row.optInt("pending_group_completions"),
+                activeCampaigns = row.optInt("active_campaigns"),
+                campaignsCheckedToday = row.optInt("campaigns_checked_today"),
+                pendingTasks = row.optInt("pending_tasks")
+            ) to null
+        } catch (_: Exception) {
+            null to "Günlük test özeti okunamadı."
+        }
+    }
+
     fun walletSnapshot(): Pair<BetaWallet?, String?> {
         val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
         val (status, body) = call("/rest/v1/rpc/betalink_wallet_snapshot", "POST", token, JSONObject())
@@ -788,7 +866,7 @@ class CampaignRepository(context: Context) {
     fun taskSubmissions(campaignId: String): Pair<List<TaskSubmission>, String?> {
         val token = sessions.read()?.first ?: return emptyList<TaskSubmission>() to "Oturum bulunamadı."
         val (status, body) = call(
-            "/rest/v1/task_completions?select=id,tester_id,status,notes,campaign_tasks!inner(title,campaign_id)&campaign_tasks.campaign_id=eq.$campaignId&order=submitted_at.desc",
+            "/rest/v1/task_completions?select=id,tester_id,status,notes,review_notes,campaign_tasks!inner(title,campaign_id)&campaign_tasks.campaign_id=eq.$campaignId&order=submitted_at.desc",
             "GET", token
         )
         if (status !in 200..299) return emptyList<TaskSubmission>() to message(body)
@@ -796,13 +874,16 @@ class CampaignRepository(context: Context) {
         return (0 until array.length()).map { i ->
             val row = array.getJSONObject(i)
             val task = row.optJSONObject("campaign_tasks") ?: JSONObject()
-            TaskSubmission(row.getString("id"), task.optString("title"), row.getString("tester_id"), row.optString("status"), row.optString("notes"))
+            TaskSubmission(row.getString("id"), task.optString("title"), row.getString("tester_id"), row.optString("status"), row.optString("notes"), row.optString("review_notes"))
         } to null
     }
 
-    fun reviewTaskSubmission(id: String, approved: Boolean): String? {
+    fun reviewTaskSubmission(id: String, approved: Boolean, reviewNotes: String = ""): String? {
         val token = sessions.read()?.first ?: return "Oturum bulunamadı."
-        val body = JSONObject().put("status", if (approved) "approved" else "needs_changes")
+        if (!approved && reviewNotes.trim().length < 5) return "Düzeltme isteği için en az 5 karakterlik açıklama yaz."
+        val body = JSONObject()
+            .put("status", if (approved) "approved" else "needs_changes")
+            .put("review_notes", if (approved) "" else reviewNotes.trim().take(2000))
             .put("reviewed_at", utcNow())
         val (status, response) = call("/rest/v1/task_completions?id=eq.$id", "PATCH", token, body)
         return if (status in 200..299) null else message(response)
@@ -956,6 +1037,30 @@ class CampaignRepository(context: Context) {
         val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
         val (status, body) = call("/rest/v1/rpc/betalink_group_daily_check_in", "POST", token,
             JSONObject().put("p_group_id", groupId).put("p_note", "Uygulama içi günlük grup testi bildirimi"))
+        if (status !in 200..299) return null to message(body)
+        return body.trim().equals("true", ignoreCase = true) to null
+    }
+
+    fun groupCompletionConfirmed(groupId: String): Pair<Boolean?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_group_is_completion_confirmed",
+            "POST",
+            token,
+            JSONObject().put("p_group_id", groupId)
+        )
+        if (status !in 200..299) return null to message(body)
+        return body.trim().equals("true", ignoreCase = true) to null
+    }
+
+    fun confirmGroupTestCompleted(groupId: String): Pair<Boolean?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_group_confirm_test_completed",
+            "POST",
+            token,
+            JSONObject().put("p_group_id", groupId)
+        )
         if (status !in 200..299) return null to message(body)
         return body.trim().equals("true", ignoreCase = true) to null
     }

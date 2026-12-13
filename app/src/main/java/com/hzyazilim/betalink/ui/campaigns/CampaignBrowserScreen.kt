@@ -258,7 +258,7 @@ private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myT
                     Text("Test için başvur")
                 }
             } else {
-                Text("Başvuru durumu: ${campaign.membershipStatus ?: "bilinmiyor"}", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                Text("Başvuru durumu: " + when (campaign.membershipStatus) { "applied" -> "İnceleniyor"; "accepted" -> "Kabul edildi"; "waitlisted", "backup" -> "Yedek tester"; "opted_in" -> "Play testine katıldı"; "active" -> "Test devam ediyor"; "completed" -> "Test tamamlandı"; "dropped" -> "Test yarıda bırakıldı"; "rejected" -> "Reddedildi"; else -> "Bilinmiyor" }, color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                 if (campaign.membershipStatus != null) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked = shareAccountEmail, onCheckedChange = { shareAccountEmail = it })
@@ -341,6 +341,10 @@ private fun CampaignTaskDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tasks by remember { mutableStateOf<List<CampaignTask>>(emptyList()) }
+    var taskNotes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var taskSubmittingId by remember { mutableStateOf<String?>(null) }
+    var taskSubmissionErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var taskLoadError by remember { mutableStateOf<String?>(null) }
     var bugDescription by remember { mutableStateOf("") }
     var bugSeverity by remember { mutableStateOf("medium") }
     var bugSteps by remember { mutableStateOf("") }
@@ -360,6 +364,8 @@ private fun CampaignTaskDialog(
     LaunchedEffect(campaign.id) {
         val result = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
         tasks = result.first
+        taskNotes = result.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
+        taskLoadError = result.second
         result.second?.let(onMessage)
         val clock = withContext(Dispatchers.IO) { repository.trackingSnapshot(campaign.id) }
         tracking = clock.first
@@ -424,21 +430,81 @@ private fun CampaignTaskDialog(
                         }
                     }
                     if (loading) item { CircularProgressIndicator() }
+                    taskLoadError?.let { loadError ->
+                        item {
+                            Text(loadError, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                            TextButton(onClick = {
+                                scope.launch {
+                                    loading = true
+                                    val retry = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
+                                    tasks = retry.first
+                                    taskNotes = retry.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
+                                    taskLoadError = retry.second
+                                    loading = false
+                                }
+                            }) { Text("Görevleri tekrar yükle") }
+                        }
+                    }
                     items(tasks, key = { it.id }) { task ->
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(task.title, style = MaterialTheme.typography.titleSmall)
                             Text(task.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            if (task.completed) Text("Görev gönderildi / onaylandı", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-                            else TextButton(onClick = {
-                                scope.launch {
-                                    val error = withContext(Dispatchers.IO) { repository.submitTask(task.id, "Görev tamamlandı.") }
-                                    onMessage(error ?: "Görev tamamlanması geliştirici onayına gönderildi.")
-                                    if (error == null) {
-                                        val updated = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
-                                        tasks = updated.first
-                                    }
+                            when (task.submissionStatus) {
+                                "approved" -> Text("Geliştirici tarafından onaylandı ✓", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                                "submitted" -> Text("Gönderildi · Geliştirici incelemesi bekleniyor", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                                "needs_changes" -> Text(
+                                    "Geliştiricinin düzeltme isteği: ${task.reviewNotes.ifBlank { "Görev açıklamasını kontrol edip yeniden gönder." }}",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            taskSubmissionErrors[task.id]?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                            if (!task.completed) {
+                                OutlinedTextField(
+                                    value = taskNotes[task.id].orEmpty(),
+                                    onValueChange = { value -> taskNotes = taskNotes + (task.id to value.take(2000)); taskSubmissionErrors = taskSubmissionErrors - task.id },
+                                    label = { Text(if (task.submissionStatus == "needs_changes") "Düzeltme sonrası test açıklaman" else "Test notun (isteğe bağlı)") },
+                                    minLines = 2,
+                                    enabled = taskSubmittingId != task.id,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            if (taskSubmittingId != null) return@launch
+                                            taskSubmittingId = task.id
+                                            try {
+                                                val note = taskNotes[task.id].orEmpty().ifBlank { "Görev tamamlandı." }
+                                                val error = withContext(Dispatchers.IO) { repository.submitTask(task.id, note) }
+                                                if (error != null) {
+                                                    taskSubmissionErrors = taskSubmissionErrors + (task.id to error)
+                                                    onMessage(error)
+                                                } else {
+                                                    taskSubmissionErrors = taskSubmissionErrors - task.id
+                                                    onMessage(if (task.submissionStatus == "needs_changes") "Düzeltme tekrar gönderildi." else "Görev geliştirici onayına gönderildi.")
+                                                    val updated = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
+                                                    tasks = updated.first
+                                                    taskLoadError = updated.second
+                                                    taskNotes = updated.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
+                                                }
+                                            } finally {
+                                                taskSubmittingId = null
+                                            }
+                                        }
+                                    },
+                                    enabled = taskSubmittingId == null,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        when {
+                                            taskSubmittingId == task.id -> "Gönderiliyor…"
+                                            task.submissionStatus == "needs_changes" -> "Düzeltmeyi tekrar gönder"
+                                            taskSubmissionErrors.containsKey(task.id) -> "Tekrar dene"
+                                            else -> "Tamamlandı olarak gönder"
+                                        }
+                                    )
                                 }
-                            }) { Text("Tamamlandı olarak gönder") }
+                            }
                         }
                     }
                     item {
@@ -681,7 +747,8 @@ fun MyTestsHub() {
 private data class MyGroupProgress(
     val group: com.hzyazilim.betalink.core.data.TesterGroup,
     val snapshot: com.hzyazilim.betalink.core.data.GroupSnapshot,
-    val checkinDates: Set<String>
+    val checkinDates: Set<String>,
+    val completionConfirmed: Boolean
 )
 
 @Composable
@@ -693,6 +760,7 @@ private fun MyGroupTestsScreen() {
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    var confirmingGroupId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refresh) {
         loading = true
@@ -705,7 +773,10 @@ private fun MyGroupTestsScreen() {
             val snapshot = snapshotResult.first
             if (snapshot != null) {
                 val checkins = withContext(Dispatchers.IO) { repository.groupCheckinDates(group.id) }
-                rows += MyGroupProgress(group, snapshot, checkins.first)
+                val completionConfirmed = if (snapshot.status == "completed") {
+                    withContext(Dispatchers.IO) { repository.groupCompletionConfirmed(group.id) }.first == true
+                } else false
+                rows += MyGroupProgress(group, snapshot, checkins.first, completionConfirmed)
             } else if (snapshotResult.second != null) {
                 message = snapshotResult.second
             }
@@ -753,17 +824,53 @@ private fun MyGroupTestsScreen() {
                             },
                             color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp
                         )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) { repository.checkInGroupToday(item.group.id) }
-                                    message = result.second ?: if (result.first == true) "Bugünkü grup test bildirimin kaydedildi." else "Bugünkü bildirimin zaten kayıtlı."
-                                    if (result.second == null) refresh++
-                                }
-                            },
-                            enabled = !checkedToday && item.snapshot.status in listOf("running", "paused"),
-                            modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
-                        ) { Text(if (checkedToday) "Bugünkü bildirim gönderildi" else "Bugün test yaptığımı bildir") }
+                        if (item.snapshot.status == "completed") {
+                            if (item.completionConfirmed) {
+                                Text("Test sürecini bitirdim ✓ · Onayın kaydedildi.", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
+                            } else {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            if (confirmingGroupId != null) return@launch
+                                            confirmingGroupId = item.group.id
+                                            try {
+                                                val result = withContext(Dispatchers.IO) { repository.confirmGroupTestCompleted(item.group.id) }
+                                                message = result.second ?: if (result.first == true) "Bu grubun test bitirme onayı kaydedildi." else "Bitirme onayın zaten kayıtlı."
+                                                if (result.second == null) {
+                                                    progress = progress.map { current ->
+                                                        if (current.group.id == item.group.id) current.copy(completionConfirmed = true) else current
+                                                    }
+                                                }
+                                            } finally {
+                                                confirmingGroupId = null
+                                            }
+                                        }
+                                    },
+                                    enabled = confirmingGroupId == null,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
+                                ) { Text(if (confirmingGroupId == item.group.id) "Kaydediliyor…" else "Test sürecini bitirdim") }
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { repository.checkInGroupToday(item.group.id) }
+                                        message = result.second ?: if (result.first == true) "Bugünkü grup test bildirimin kaydedildi." else "Bugünkü bildirimin zaten kayıtlı."
+                                        if (result.second == null) refresh++
+                                    }
+                                },
+                                enabled = !checkedToday && item.snapshot.status == "running",
+                                modifier = Modifier.fillMaxWidth().padding(top = 5.dp)
+                            ) {
+                                Text(
+                                    when {
+                                        checkedToday -> "Bugünkü bildirim gönderildi"
+                                        item.snapshot.status == "paused" -> "Grup duraklatıldı · Bildirim gerekmiyor"
+                                        else -> "Bugün test yaptığımı bildir"
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -813,10 +920,20 @@ private fun DeveloperReviewDialog(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (submissions.isEmpty()) item { Text("Henüz görev teslimi yok.") }
                     items(submissions, key = { it.id }) { submission ->
-                        Column {
+                        var correctionNote by remember(submission.id) { mutableStateOf(submission.reviewNotes) }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(submission.taskTitle, style = MaterialTheme.typography.bodyMedium)
-                            Text("Tester ${submission.testerId.take(8)}… · ${submission.status}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text("Tester ${submission.testerId.take(8)}… · " + when (submission.status) { "submitted" -> "İncelemede"; "needs_changes" -> "Düzeltme bekliyor"; "approved" -> "Onaylandı"; else -> submission.status }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            if (submission.notes.isNotBlank()) Text("Tester notu: ${submission.notes}", fontSize = 11.sp)
+                            if (submission.reviewNotes.isNotBlank()) Text("Düzeltme açıklaması: ${submission.reviewNotes}", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                             if (submission.status == "submitted") {
+                                OutlinedTextField(
+                                    value = correctionNote,
+                                    onValueChange = { correctionNote = it.take(2000) },
+                                    label = { Text("Düzeltme gerekçesi (reddederken zorunlu)") },
+                                    minLines = 2,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 Row {
                                     TextButton(onClick = {
                                         scope.launch {
@@ -827,8 +944,8 @@ private fun DeveloperReviewDialog(
                                     }) { Text("Onayla") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            val error = withContext(Dispatchers.IO) { repository.reviewTaskSubmission(submission.id, false) }
-                                            onMessage(error ?: "Düzeltme istendi.")
+                                            val error = withContext(Dispatchers.IO) { repository.reviewTaskSubmission(submission.id, false, correctionNote) }
+                                            onMessage(error ?: "Düzeltme isteği tester'a iletildi.")
                                             if (error == null) submissions = withContext(Dispatchers.IO) { repository.taskSubmissions(campaign.id) }.first
                                         }
                                     }) { Text("Düzeltme iste") }
@@ -841,7 +958,7 @@ private fun DeveloperReviewDialog(
                     items(feedbackItems, key = { it.id }) { item ->
                         var reply by remember(item.id) { mutableStateOf(item.reply.orEmpty()) }
                         Column {
-                            Text("${item.rating ?: "—"}/5 · ${item.status}", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                            Text("${item.rating ?: "—"}/5 · " + if (item.status == "resolved") "Çözüldü" else "Açık", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                             Text(item.body, fontSize = 13.sp)
                             Row {
                                 TextButton(onClick = {
@@ -1086,6 +1203,13 @@ private fun DeveloperCampaignsScreen() {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("GELİŞTİRİCİ ANALİZLERİ", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp)
+                        val recordedTests = stats.activeTesterSlots + stats.completedTests + stats.droppedTesterSlots
+                        val completionRate = if (recordedTests == 0) 0 else (stats.completedTests * 100 / recordedTests).coerceIn(0, 100)
+                        Text("Test tamamlama oranı: $completionRate%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { completionRate / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Kampanya: ${stats.campaigns}")
                             Text("Açık: ${stats.openCampaigns}")
@@ -1106,6 +1230,9 @@ private fun DeveloperCampaignsScreen() {
                         Text("Sayılar yalnızca kendi kampanyalarının kayıtlarından hesaplanır.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                 }
+            }
+            TextButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) {
+                Text("Analizleri ve kampanyaları yenile")
             }
             Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("＋ Kampanya oluştur · 50 BP")
@@ -1192,7 +1319,7 @@ private fun DeveloperCampaignsScreen() {
                             Text(applicant.displayName.ifBlank { "Betalink kullanıcısı" }, style = MaterialTheme.typography.titleSmall)
                             Text("Hesap Gmail\u0027i: " + applicant.accountEmail.ifBlank { "Kullanıcı paylaşmamış" }, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                             Text("İletişim e-postası: " + applicant.email.ifBlank { "Paylaşılmamış" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                            Text("Durum: " + when(applicant.status) { "applied" -> "Başvurdu"; "accepted" -> "Kabul edildi"; "waitlisted" -> "Yedek listede"; "rejected" -> "Reddedildi"; else -> applicant.status }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text("Durum: " + when(applicant.status) { "applied" -> "Başvurdu · İnceleniyor"; "accepted" -> "Kabul edildi"; "waitlisted", "backup" -> "Yedek tester"; "opted_in" -> "Play testine katıldı"; "active" -> "Test devam ediyor"; "completed" -> "Testi tamamladı"; "dropped" -> "Testi yarıda bıraktı"; "rejected" -> "Başvuru reddedildi"; else -> "Durum: ${applicant.status}" }, color = when(applicant.status) { "completed" -> MaterialTheme.colorScheme.secondary; "dropped", "rejected" -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.onSurfaceVariant }, fontSize = 11.sp)
                             TextButton(onClick = { reliabilityTesterId = applicant.testerId }) { Text("Güvenilirlik profilini görüntüle") }
                             if (applicant.status == "applied" || applicant.status == "waitlisted") {
                                 Row {
