@@ -363,3 +363,112 @@ begin
 end;
 $fn$;
 revoke all on function public.betalink_process_all_attendance() from public, anon, authenticated;
+
+-- Include completed tester-group participation in the self-only reliability profile.
+create or replace view public.betalink_tester_reliability
+with (security_invoker = true, security_barrier = true)
+as
+select
+  p.user_id,
+  p.display_name,
+  (
+    (select count(*) from public.campaign_members cm
+      where cm.tester_id = p.user_id
+        and cm.status in ('completed','active','opted_in','accepted','dropped'))
+    +
+    (select count(*) from public.group_members gm
+      where gm.user_id = p.user_id and gm.member_role = 'member'
+        and gm.status in ('approved','removed'))
+  )::integer as tests_joined,
+  (
+    (select count(*) from public.campaign_members cm
+      where cm.tester_id = p.user_id and cm.status = 'completed')
+    +
+    (select count(*) from public.group_members gm
+      join public.tester_groups tg on tg.id = gm.group_id
+      where gm.user_id = p.user_id and gm.member_role = 'member'
+        and gm.status = 'approved' and tg.tracking_status = 'completed')
+  )::integer as tests_completed,
+  (select count(*) from public.campaign_members cm
+    where cm.tester_id = p.user_id and cm.status = 'dropped')::integer as tests_dropped,
+  (
+    (select count(*) from public.campaign_daily_checkins dc where dc.tester_id = p.user_id)
+    +
+    (select count(*) from public.group_daily_checkins gd where gd.user_id = p.user_id)
+  )::integer as daily_checkins,
+  (select coalesce(sum(re.points),0) from public.reputation_events re
+    where re.user_id = p.user_id)::integer as reputation_points,
+  (
+    (select coalesce(sum(cm.missed_days),0) from public.campaign_members cm where cm.tester_id = p.user_id)
+    +
+    (select coalesce(sum(gm.missed_days),0) from public.group_members gm
+      where gm.user_id = p.user_id and gm.member_role = 'member')
+  )::integer as missed_days
+from public.profiles p
+where p.user_id = (select auth.uid());
+
+revoke all privileges on public.betalink_tester_reliability from anon, authenticated;
+grant select on public.betalink_tester_reliability to authenticated;
+
+create or replace function public.betalink_tester_reliability_for_campaign(p_campaign_id uuid, p_tester_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $fn$
+declare
+  actor uuid := auth.uid();
+  owner_id uuid;
+  result jsonb;
+begin
+  if actor is null then raise exception 'Oturum gerekli.'; end if;
+  select developer_id into owner_id from public.campaigns where id = p_campaign_id;
+  if owner_id is distinct from actor then raise exception 'Bu kampanyayı görüntüleme yetkin yok.'; end if;
+  if not exists (
+    select 1 from public.campaign_members
+    where campaign_id = p_campaign_id and tester_id = p_tester_id
+  ) then raise exception 'Tester bu kampanyaya başvurmamış.'; end if;
+
+  select jsonb_build_object(
+    'tests_joined', (
+      (select count(*) from public.campaign_members cm
+        where cm.tester_id = p_tester_id
+          and cm.status in ('completed','active','opted_in','accepted','dropped'))
+      +
+      (select count(*) from public.group_members gm
+        where gm.user_id = p_tester_id and gm.member_role = 'member'
+          and gm.status in ('approved','removed'))
+    ),
+    'tests_completed', (
+      (select count(*) from public.campaign_members cm
+        where cm.tester_id = p_tester_id and cm.status = 'completed')
+      +
+      (select count(*) from public.group_members gm
+        join public.tester_groups tg on tg.id = gm.group_id
+        where gm.user_id = p_tester_id and gm.member_role = 'member'
+          and gm.status = 'approved' and tg.tracking_status = 'completed')
+    ),
+    'tests_dropped', (
+      select count(*) from public.campaign_members cm
+      where cm.tester_id = p_tester_id and cm.status = 'dropped'
+    ),
+    'daily_checkins', (
+      (select count(*) from public.campaign_daily_checkins where tester_id = p_tester_id)
+      +
+      (select count(*) from public.group_daily_checkins where user_id = p_tester_id)
+    ),
+    'missed_days', (
+      (select coalesce(sum(cm.missed_days),0) from public.campaign_members cm where cm.tester_id = p_tester_id)
+      +
+      (select coalesce(sum(gm.missed_days),0) from public.group_members gm
+        where gm.user_id = p_tester_id and gm.member_role = 'member')
+    ),
+    'reputation_points', (
+      select coalesce(sum(re.points),0) from public.reputation_events re where re.user_id = p_tester_id
+    )
+  ) into result;
+  return result;
+end;
+$fn$;
+revoke all on function public.betalink_tester_reliability_for_campaign(uuid, uuid) from public, anon;
+grant execute on function public.betalink_tester_reliability_for_campaign(uuid, uuid) to authenticated;
