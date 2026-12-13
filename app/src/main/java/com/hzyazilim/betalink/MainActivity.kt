@@ -1329,7 +1329,7 @@ private fun ProfileScreen(
                 Text("Katıldığın test: ${reliability?.testsJoined ?: 0} · Tamamlanan: ${reliability?.testsCompleted ?: 0}", fontSize = 13.sp, color = Color.White)
                 Text("Devamsızlık nedeniyle ayrıldığın: ${reliability?.testsDropped ?: 0}", fontSize = 12.sp, color = Color(0xFF9AA3B8))
                 Text("Günlük test bildirimleri: ${reliability?.dailyCheckins ?: 0} · Kaçırılan gün: ${reliability?.missedDays ?: 0}", fontSize = 12.sp, color = Color(0xFF9AA3B8))
-                Text("Katılım güvenilirliği: ${reliability?.attendancePercent ?: 100}%", fontSize = 13.sp, color = Color(0xFF2EE6A8), fontWeight = FontWeight.SemiBold)
+                Text("Katılım güvenilirliği: ${reliability?.attendancePercent ?: 0}%", fontSize = 13.sp, color = Color(0xFF2EE6A8), fontWeight = FontWeight.SemiBold)
             }
         }
 
