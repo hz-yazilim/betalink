@@ -63,6 +63,8 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
     var playTestEmail by remember { mutableStateOf("") }
     var snapshotLoading by remember { mutableStateOf(false) }
     var groupCheckins by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var completionConfirmed by remember { mutableStateOf(false) }
+    var completionConfirming by remember { mutableStateOf(false) }
     var groupSearch by remember { mutableStateOf("") }
 
     LaunchedEffect(refresh) {
@@ -207,6 +209,9 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                                             val result = withContext(Dispatchers.IO) { repository.groupSnapshot(group.id) }
                                             groupSnapshot = result.first
                                             groupCheckins = withContext(Dispatchers.IO) { repository.groupCheckinDates(group.id) }.first
+                                            completionConfirmed = if (result.first?.status == "completed") {
+                                                withContext(Dispatchers.IO) { repository.groupCompletionConfirmed(group.id) }.first == true
+                                            } else false
                                             shareEmail = result.first?.myEmailShared ?: false
                                             playTestEmail = result.first?.myPlayTestEmail ?: ""
                                             shareAccountEmail = withContext(Dispatchers.IO) { repository.groupAccountEmailConsent(group.id) }.first
@@ -329,6 +334,30 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                             ) { Text(if (checkedToday) "Bugün bildirildi ✓" else "Bugünkü testi tamamladım") }
                             if (groupCheckins.isNotEmpty()) {
                                 Text("Son bildirimlerin: " + groupCheckins.sortedDescending().take(7).joinToString(" · "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (snapshot.status == "completed") {
+                            if (completionConfirmed) {
+                                Text("Test sürecini bitirdim ✓ · Onayın kaydedildi.", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                            } else {
+                                Text("14 günlük grup testi tamamlandı. Kendi test sürecini bitirdiğini onaylayabilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            if (completionConfirming) return@launch
+                                            completionConfirming = true
+                                            try {
+                                                val result = withContext(Dispatchers.IO) { repository.confirmGroupTestCompleted(group.id) }
+                                                message = result.second ?: if (result.first == true) "Test sürecini bitirdiğin kaydedildi." else "Bu grup için bitirme onayın zaten kayıtlı."
+                                                if (result.second == null) completionConfirmed = true
+                                            } finally {
+                                                completionConfirming = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !completionConfirming,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                                ) { Text(if (completionConfirming) "Kaydediliyor…" else "Test sürecini bitirdim") }
                             }
                         }
                         if (snapshot.status == "waiting" || snapshot.status == "paused") {
