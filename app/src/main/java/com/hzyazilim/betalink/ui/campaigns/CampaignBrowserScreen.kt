@@ -1127,6 +1127,13 @@ private fun DeveloperCampaignsScreen() {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("GELİŞTİRİCİ ANALİZLERİ", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp)
+                        val recordedTests = stats.activeTesterSlots + stats.completedTests + stats.droppedTesterSlots
+                        val completionRate = if (recordedTests == 0) 0 else (stats.completedTests * 100 / recordedTests).coerceIn(0, 100)
+                        Text("Test tamamlama oranı: $completionRate%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { completionRate / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Kampanya: ${stats.campaigns}")
                             Text("Açık: ${stats.openCampaigns}")
@@ -1147,6 +1154,9 @@ private fun DeveloperCampaignsScreen() {
                         Text("Sayılar yalnızca kendi kampanyalarının kayıtlarından hesaplanır.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                 }
+            }
+            TextButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) {
+                Text("Analizleri ve kampanyaları yenile")
             }
             Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("＋ Kampanya oluştur · 50 BP")
