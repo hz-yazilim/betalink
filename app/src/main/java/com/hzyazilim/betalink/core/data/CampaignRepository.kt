@@ -28,6 +28,14 @@ data class GroupInvitation(
     val inviterId: String, val message: String, val token: String, val createdAt: String
 )
 data class GroupTestEmail(val displayName: String, val email: String)
+data class GroupManagementMember(
+    val userId: String, val displayName: String, val status: String, val missedDays: Int,
+    val checkedInToday: Boolean, val lastCheckin: String?, val completionConfirmed: Boolean
+)
+data class GroupManagementSnapshot(
+    val approvedMembers: Int, val pendingMembers: Int, val checkedInToday: Int,
+    val completionConfirmedCount: Int, val members: List<GroupManagementMember>
+)
 data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>)
 data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean)
 data class CampaignTracking(val status: String, val elapsedDays: Int, val requiredDays: Int, val activeTesters: Int, val requiredTesters: Int, val startedAt: String? = null)
@@ -410,6 +418,42 @@ class CampaignRepository(context: Context) {
             row.optString("my_play_test_email"),
             emails
         ) to null
+    }
+
+    fun groupManagementSnapshot(groupId: String): Pair<GroupManagementSnapshot?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_group_management_snapshot",
+            "POST",
+            token,
+            JSONObject().put("p_group_id", groupId)
+        )
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONObject(body)
+            val array = row.optJSONArray("members") ?: JSONArray()
+            val members = (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                GroupManagementMember(
+                    userId = item.optString("user_id"),
+                    displayName = item.optString("display_name", "Betalink kullanıcısı"),
+                    status = item.optString("status"),
+                    missedDays = item.optInt("missed_days"),
+                    checkedInToday = item.optBoolean("checked_in_today"),
+                    lastCheckin = item.optString("last_checkin").takeIf { it.isNotBlank() && it != "null" },
+                    completionConfirmed = item.optBoolean("completion_confirmed")
+                )
+            }
+            GroupManagementSnapshot(
+                approvedMembers = row.optInt("approved_members"),
+                pendingMembers = row.optInt("pending_members"),
+                checkedInToday = row.optInt("checked_in_today"),
+                completionConfirmedCount = row.optInt("completion_confirmed_count"),
+                members = members
+            ) to null
+        } catch (_: Exception) {
+            null to "Grup yönetim özeti okunamadı."
+        }
     }
 
     fun trackingSnapshot(campaignId: String): Pair<CampaignTracking?, String?> {
