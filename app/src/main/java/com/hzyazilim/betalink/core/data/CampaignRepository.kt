@@ -491,7 +491,7 @@ class CampaignRepository(context: Context) {
         )
         if (taskStatus !in 200..299) return emptyList<CampaignTask>() to message(taskBody)
         val (doneStatus, doneBody) = call(
-            "/rest/v1/task_completions?select=task_id,status,notes,review_notes&tester_id=eq.$userId",
+            "/rest/v1/task_completions?select=task_id,status,notes,review_notes,campaign_tasks!inner(campaign_id)&tester_id=eq.$userId&campaign_tasks.campaign_id=eq.$campaignId",
             "GET", token
         )
         if (doneStatus !in 200..299) return emptyList<CampaignTask>() to message(doneBody)
