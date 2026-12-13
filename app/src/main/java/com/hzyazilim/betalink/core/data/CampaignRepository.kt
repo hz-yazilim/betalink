@@ -43,6 +43,10 @@ data class TaskSubmission(val id: String, val taskTitle: String, val testerId: S
 data class FeedbackItem(val id: String, val testerId: String, val rating: Int?, val body: String, val status: String, val reply: String?)
 data class BetalinkNotification(val id: String, val title: String, val body: String, val read: Boolean, val createdAt: String)
 data class BetaWallet(val balance: Int, val lifetimeEarned: Int, val completedSupportTests: Int)
+data class DailyDashboardSummary(val activeGroups: Int, val groupsCheckedToday: Int, val activeCampaigns: Int, val campaignsCheckedToday: Int, val pendingTasks: Int) {
+    val pendingGroupCheckins: Int get() = (activeGroups - groupsCheckedToday).coerceAtLeast(0)
+    val pendingCampaignCheckins: Int get() = (activeCampaigns - campaignsCheckedToday).coerceAtLeast(0)
+}
 data class TesterReliability(val testsJoined: Int, val testsCompleted: Int, val testsDropped: Int, val dailyCheckins: Int, val missedDays: Int, val reputationPoints: Int) {
     val attendancePercent: Int get() = if (dailyCheckins + missedDays == 0) 0 else (dailyCheckins * 100 / (dailyCheckins + missedDays)).coerceIn(0, 100)
 }
@@ -725,6 +729,24 @@ class CampaignRepository(context: Context) {
         return total to null
     }
 
+
+    fun dailyDashboardSummary(): Pair<DailyDashboardSummary?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call("/rest/v1/rpc/betalink_daily_dashboard", "POST", token, JSONObject())
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONObject(body)
+            DailyDashboardSummary(
+                activeGroups = row.optInt("active_groups"),
+                groupsCheckedToday = row.optInt("groups_checked_today"),
+                activeCampaigns = row.optInt("active_campaigns"),
+                campaignsCheckedToday = row.optInt("campaigns_checked_today"),
+                pendingTasks = row.optInt("pending_tasks")
+            ) to null
+        } catch (_: Exception) {
+            null to "Günlük test özeti okunamadı."
+        }
+    }
 
     fun walletSnapshot(): Pair<BetaWallet?, String?> {
         val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
