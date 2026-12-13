@@ -37,9 +37,9 @@ data class GroupManagementSnapshot(
     val completionConfirmedCount: Int, val members: List<GroupManagementMember>
 )
 data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>)
-data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean, val submissionStatus: String = "", val submissionNotes: String = "")
+data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean, val submissionStatus: String = "", val submissionNotes: String = "", val reviewNotes: String = "")
 data class CampaignTracking(val status: String, val elapsedDays: Int, val requiredDays: Int, val activeTesters: Int, val requiredTesters: Int, val startedAt: String? = null)
-data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String)
+data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String, val reviewNotes: String = "")
 data class FeedbackItem(val id: String, val testerId: String, val rating: Int?, val body: String, val status: String, val reply: String?)
 data class BetalinkNotification(val id: String, val title: String, val body: String, val read: Boolean, val createdAt: String)
 data class BetaWallet(val balance: Int, val lifetimeEarned: Int, val completedSupportTests: Int)
@@ -491,7 +491,7 @@ class CampaignRepository(context: Context) {
         )
         if (taskStatus !in 200..299) return emptyList<CampaignTask>() to message(taskBody)
         val (doneStatus, doneBody) = call(
-            "/rest/v1/task_completions?select=task_id,status,notes&tester_id=eq.$userId",
+            "/rest/v1/task_completions?select=task_id,status,notes,review_notes&tester_id=eq.$userId",
             "GET", token
         )
         if (doneStatus !in 200..299) return emptyList<CampaignTask>() to message(doneBody)
@@ -499,20 +499,22 @@ class CampaignRepository(context: Context) {
         val doneArray = JSONArray(doneBody)
         for (i in 0 until doneArray.length()) {
             val row = doneArray.getJSONObject(i)
-            submissions[row.optString("task_id")] = row.optString("status") to row.optString("notes")
+            submissions[row.optString("task_id")] = row.optString("status") to (row.optString("notes") + "\u0000" + row.optString("review_notes"))
         }
         val tasks = JSONArray(taskBody)
         return (0 until tasks.length()).map { i ->
             val j = tasks.getJSONObject(i)
             val submission = submissions[j.getString("id")]
             val submissionStatus = submission?.first.orEmpty()
+            val notes = submission?.second.orEmpty().split("\u0000", limit = 2)
             CampaignTask(
                 j.getString("id"),
                 j.getString("title"),
                 j.optString("description"),
                 submissionStatus in listOf("approved", "submitted"),
                 submissionStatus,
-                submission?.second.orEmpty()
+                notes.getOrElse(0) { "" },
+                notes.getOrElse(1) { "" }
             )
         } to null
     }
@@ -528,7 +530,7 @@ class CampaignRepository(context: Context) {
         val (status, response) = if (rows.length() > 0) {
             val id = rows.getJSONObject(0).getString("id")
             val body = JSONObject().put("status", "submitted").put("notes", note)
-                .put("submitted_at", utcNow()).put("reviewed_at", JSONObject.NULL)
+                .put("review_notes", "").put("submitted_at", utcNow()).put("reviewed_at", JSONObject.NULL)
             call("/rest/v1/task_completions?id=eq.$id", "PATCH", token, body)
         } else {
             val body = JSONObject().put("task_id", taskId).put("tester_id", userId).put("notes", note)
@@ -863,7 +865,7 @@ class CampaignRepository(context: Context) {
     fun taskSubmissions(campaignId: String): Pair<List<TaskSubmission>, String?> {
         val token = sessions.read()?.first ?: return emptyList<TaskSubmission>() to "Oturum bulunamadı."
         val (status, body) = call(
-            "/rest/v1/task_completions?select=id,tester_id,status,notes,campaign_tasks!inner(title,campaign_id)&campaign_tasks.campaign_id=eq.$campaignId&order=submitted_at.desc",
+            "/rest/v1/task_completions?select=id,tester_id,status,notes,review_notes,campaign_tasks!inner(title,campaign_id)&campaign_tasks.campaign_id=eq.$campaignId&order=submitted_at.desc",
             "GET", token
         )
         if (status !in 200..299) return emptyList<TaskSubmission>() to message(body)
@@ -871,13 +873,16 @@ class CampaignRepository(context: Context) {
         return (0 until array.length()).map { i ->
             val row = array.getJSONObject(i)
             val task = row.optJSONObject("campaign_tasks") ?: JSONObject()
-            TaskSubmission(row.getString("id"), task.optString("title"), row.getString("tester_id"), row.optString("status"), row.optString("notes"))
+            TaskSubmission(row.getString("id"), task.optString("title"), row.getString("tester_id"), row.optString("status"), row.optString("notes"), row.optString("review_notes"))
         } to null
     }
 
-    fun reviewTaskSubmission(id: String, approved: Boolean): String? {
+    fun reviewTaskSubmission(id: String, approved: Boolean, reviewNotes: String = ""): String? {
         val token = sessions.read()?.first ?: return "Oturum bulunamadı."
-        val body = JSONObject().put("status", if (approved) "approved" else "needs_changes")
+        if (!approved && reviewNotes.trim().length < 5) return "Düzeltme isteği için en az 5 karakterlik açıklama yaz."
+        val body = JSONObject()
+            .put("status", if (approved) "approved" else "needs_changes")
+            .put("review_notes", if (approved) "" else reviewNotes.trim().take(2000))
             .put("reviewed_at", utcNow())
         val (status, response) = call("/rest/v1/task_completions?id=eq.$id", "PATCH", token, body)
         return if (status in 200..299) null else message(response)
