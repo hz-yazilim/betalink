@@ -343,6 +343,8 @@ private fun CampaignTaskDialog(
     var tasks by remember { mutableStateOf<List<CampaignTask>>(emptyList()) }
     var taskNotes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var taskSubmittingId by remember { mutableStateOf<String?>(null) }
+    var taskSubmissionErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var taskLoadError by remember { mutableStateOf<String?>(null) }
     var bugDescription by remember { mutableStateOf("") }
     var bugSeverity by remember { mutableStateOf("medium") }
     var bugSteps by remember { mutableStateOf("") }
@@ -363,6 +365,7 @@ private fun CampaignTaskDialog(
         val result = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
         tasks = result.first
         taskNotes = result.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
+        taskLoadError = result.second
         result.second?.let(onMessage)
         val clock = withContext(Dispatchers.IO) { repository.trackingSnapshot(campaign.id) }
         tracking = clock.first
@@ -427,6 +430,21 @@ private fun CampaignTaskDialog(
                         }
                     }
                     if (loading) item { CircularProgressIndicator() }
+                    taskLoadError?.let { loadError ->
+                        item {
+                            Text(loadError, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                            TextButton(onClick = {
+                                scope.launch {
+                                    loading = true
+                                    val retry = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
+                                    tasks = retry.first
+                                    taskNotes = retry.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
+                                    taskLoadError = retry.second
+                                    loading = false
+                                }
+                            }) { Text("Görevleri tekrar yükle") }
+                        }
+                    }
                     items(tasks, key = { it.id }) { task ->
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(task.title, style = MaterialTheme.typography.titleSmall)
@@ -440,10 +458,11 @@ private fun CampaignTaskDialog(
                                     fontSize = 11.sp
                                 )
                             }
+                            taskSubmissionErrors[task.id]?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
                             if (!task.completed) {
                                 OutlinedTextField(
                                     value = taskNotes[task.id].orEmpty(),
-                                    onValueChange = { value -> taskNotes = taskNotes + (task.id to value.take(2000)) },
+                                    onValueChange = { value -> taskNotes = taskNotes + (task.id to value.take(2000)); taskSubmissionErrors = taskSubmissionErrors - task.id },
                                     label = { Text(if (task.submissionStatus == "needs_changes") "Düzeltme sonrası test açıklaman" else "Test notun (isteğe bağlı)") },
                                     minLines = 2,
                                     enabled = taskSubmittingId != task.id,
@@ -457,10 +476,15 @@ private fun CampaignTaskDialog(
                                             try {
                                                 val note = taskNotes[task.id].orEmpty().ifBlank { "Görev tamamlandı." }
                                                 val error = withContext(Dispatchers.IO) { repository.submitTask(task.id, note) }
-                                                onMessage(error ?: if (task.submissionStatus == "needs_changes") "Düzeltme tekrar gönderildi." else "Görev geliştirici onayına gönderildi.")
-                                                if (error == null) {
+                                                if (error != null) {
+                                                    taskSubmissionErrors = taskSubmissionErrors + (task.id to error)
+                                                    onMessage(error)
+                                                } else {
+                                                    taskSubmissionErrors = taskSubmissionErrors - task.id
+                                                    onMessage(if (task.submissionStatus == "needs_changes") "Düzeltme tekrar gönderildi." else "Görev geliştirici onayına gönderildi.")
                                                     val updated = withContext(Dispatchers.IO) { repository.tasksForCampaign(campaign.id) }
                                                     tasks = updated.first
+                                                    taskLoadError = updated.second
                                                     taskNotes = updated.first.filter { !it.completed }.associate { it.id to it.submissionNotes }
                                                 }
                                             } finally {
@@ -475,6 +499,7 @@ private fun CampaignTaskDialog(
                                         when {
                                             taskSubmittingId == task.id -> "Gönderiliyor…"
                                             task.submissionStatus == "needs_changes" -> "Düzeltmeyi tekrar gönder"
+                                            taskSubmissionErrors.containsKey(task.id) -> "Tekrar dene"
                                             else -> "Tamamlandı olarak gönder"
                                         }
                                     )
