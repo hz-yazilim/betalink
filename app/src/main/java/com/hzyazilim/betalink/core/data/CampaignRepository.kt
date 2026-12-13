@@ -37,7 +37,7 @@ data class GroupManagementSnapshot(
     val completionConfirmedCount: Int, val members: List<GroupManagementMember>
 )
 data class GroupSnapshot(val status: String, val approvedMembers: Int, val requiredMembers: Int, val elapsedDays: Int, val requiredDays: Int, val startedAt: String?, val myEmailShared: Boolean, val myPlayTestEmail: String, val emails: List<GroupTestEmail>)
-data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean)
+data class CampaignTask(val id: String, val title: String, val description: String, val completed: Boolean, val submissionStatus: String = "", val submissionNotes: String = "")
 data class CampaignTracking(val status: String, val elapsedDays: Int, val requiredDays: Int, val activeTesters: Int, val requiredTesters: Int, val startedAt: String? = null)
 data class TaskSubmission(val id: String, val taskTitle: String, val testerId: String, val status: String, val notes: String)
 data class FeedbackItem(val id: String, val testerId: String, val rating: Int?, val body: String, val status: String, val reply: String?)
@@ -491,16 +491,25 @@ class CampaignRepository(context: Context) {
             "GET", token
         )
         if (doneStatus !in 200..299) return emptyList<CampaignTask>() to message(doneBody)
-        val done = mutableSetOf<String>()
+        val submissions = mutableMapOf<String, Pair<String, String>>()
         val doneArray = JSONArray(doneBody)
         for (i in 0 until doneArray.length()) {
             val row = doneArray.getJSONObject(i)
-            if (row.optString("status") in listOf("approved", "submitted")) done += row.optString("task_id")
+            submissions[row.optString("task_id")] = row.optString("status") to row.optString("notes")
         }
         val tasks = JSONArray(taskBody)
         return (0 until tasks.length()).map { i ->
             val j = tasks.getJSONObject(i)
-            CampaignTask(j.getString("id"), j.getString("title"), j.optString("description"), done.contains(j.getString("id")))
+            val submission = submissions[j.getString("id")]
+            val submissionStatus = submission?.first.orEmpty()
+            CampaignTask(
+                j.getString("id"),
+                j.getString("title"),
+                j.optString("description"),
+                submissionStatus in listOf("approved", "submitted"),
+                submissionStatus,
+                submission?.second.orEmpty()
+            )
         } to null
     }
 
