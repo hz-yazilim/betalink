@@ -495,26 +495,26 @@ class CampaignRepository(context: Context) {
             "GET", token
         )
         if (doneStatus !in 200..299) return emptyList<CampaignTask>() to message(doneBody)
-        val submissions = mutableMapOf<String, Pair<String, String>>()
+        val submissions = mutableMapOf<String, Triple<String, String, String>>()
         val doneArray = JSONArray(doneBody)
         for (i in 0 until doneArray.length()) {
             val row = doneArray.getJSONObject(i)
-            submissions[row.optString("task_id")] = row.optString("status") to (row.optString("notes") + "\u0000" + row.optString("review_notes"))
+            submissions[row.optString("task_id")] = Triple(row.optString("status"), row.optString("notes"), row.optString("review_notes"))
         }
         val tasks = JSONArray(taskBody)
         return (0 until tasks.length()).map { i ->
             val j = tasks.getJSONObject(i)
             val submission = submissions[j.getString("id")]
             val submissionStatus = submission?.first.orEmpty()
-            val notes = submission?.second.orEmpty().split("\u0000", limit = 2)
+            
             CampaignTask(
                 j.getString("id"),
                 j.getString("title"),
                 j.optString("description"),
                 submissionStatus in listOf("approved", "submitted"),
                 submissionStatus,
-                notes.getOrElse(0) { "" },
-                notes.getOrElse(1) { "" }
+                submission?.second.orEmpty(),
+                submission?.third.orEmpty()
             )
         } to null
     }
