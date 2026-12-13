@@ -61,3 +61,17 @@ as $fn$
     );
 $fn$;
 revoke all on function private.betalink_group_completion_confirmed(uuid) from public, anon, authenticated;
+create or replace function public.betalink_group_is_completion_confirmed(p_group_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, auth, pg_temp
+as $fn$
+    select exists (
+        select 1 from public.group_test_completion_confirmations c
+        where c.group_id = p_group_id and c.user_id = auth.uid()
+    );
+$fn$;
+revoke all on function public.betalink_group_is_completion_confirmed(uuid) from public, anon;
+grant execute on function public.betalink_group_is_completion_confirmed(uuid) to authenticated;
