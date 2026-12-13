@@ -435,7 +435,7 @@ private fun CampaignTaskDialog(
                                 "approved" -> Text("Geliştirici tarafından onaylandı ✓", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                                 "submitted" -> Text("Gönderildi · Geliştirici incelemesi bekleniyor", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                                 "needs_changes" -> Text(
-                                    "Düzeltme istendi: ${task.submissionNotes.ifBlank { "Görev açıklamasını kontrol edip yeniden gönder." }}",
+                                    "Geliştiricinin düzeltme isteği: ${task.reviewNotes.ifBlank { "Görev açıklamasını kontrol edip yeniden gönder." }}",
                                     color = MaterialTheme.colorScheme.error,
                                     fontSize = 11.sp
                                 )
@@ -444,7 +444,7 @@ private fun CampaignTaskDialog(
                                 OutlinedTextField(
                                     value = taskNotes[task.id].orEmpty(),
                                     onValueChange = { value -> taskNotes = taskNotes + (task.id to value.take(2000)) },
-                                    label = { Text(if (task.submissionStatus == "needs_changes") "Düzeltme açıklaman" else "Test notun (isteğe bağlı)") },
+                                    label = { Text(if (task.submissionStatus == "needs_changes") "Düzeltme sonrası test açıklaman" else "Test notun (isteğe bağlı)") },
                                     minLines = 2,
                                     enabled = taskSubmittingId != task.id,
                                     modifier = Modifier.fillMaxWidth()
@@ -854,10 +854,20 @@ private fun DeveloperReviewDialog(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (submissions.isEmpty()) item { Text("Henüz görev teslimi yok.") }
                     items(submissions, key = { it.id }) { submission ->
-                        Column {
+                        var correctionNote by remember(submission.id) { mutableStateOf(submission.reviewNotes) }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(submission.taskTitle, style = MaterialTheme.typography.bodyMedium)
                             Text("Tester ${submission.testerId.take(8)}… · ${submission.status}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            if (submission.notes.isNotBlank()) Text("Tester notu: ${submission.notes}", fontSize = 11.sp)
+                            if (submission.reviewNotes.isNotBlank()) Text("Düzeltme açıklaması: ${submission.reviewNotes}", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                             if (submission.status == "submitted") {
+                                OutlinedTextField(
+                                    value = correctionNote,
+                                    onValueChange = { correctionNote = it.take(2000) },
+                                    label = { Text("Düzeltme gerekçesi (reddederken zorunlu)") },
+                                    minLines = 2,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 Row {
                                     TextButton(onClick = {
                                         scope.launch {
@@ -868,8 +878,8 @@ private fun DeveloperReviewDialog(
                                     }) { Text("Onayla") }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            val error = withContext(Dispatchers.IO) { repository.reviewTaskSubmission(submission.id, false) }
-                                            onMessage(error ?: "Düzeltme istendi.")
+                                            val error = withContext(Dispatchers.IO) { repository.reviewTaskSubmission(submission.id, false, correctionNote) }
+                                            onMessage(error ?: "Düzeltme isteği tester'a iletildi.")
                                             if (error == null) submissions = withContext(Dispatchers.IO) { repository.taskSubmissions(campaign.id) }.first
                                         }
                                     }) { Text("Düzeltme iste") }
