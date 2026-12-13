@@ -526,6 +526,23 @@ private fun HomeScreen(
             lineHeight = 22.sp
         )
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141B33)),
+            border = BorderStroke(1.dp, Color(0xFF2EE6A8).copy(alpha = 0.16f)),
+            shape = RoundedCornerShape(22.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("BUGÜNKÜ TEST ADIMIN", color = Color(0xFF2EE6A8), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Testlerini yarım bırakma.", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Aktif kampanyalarını, grup katılım bildirimlerini ve bekleyen görevlerini tek yerden kontrol et.", color = Color(0xFF9AA3B8), fontSize = 12.sp, lineHeight = 18.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onMyTests, modifier = Modifier.weight(1f)) { Text("Testlerim") }
+                    OutlinedButton(onClick = onGroups, modifier = Modifier.weight(1f)) { Text("Gruplarım") }
+                }
+            }
+        }
+
         // Beta Puan Card
         BetaPuanCard(
             balance = wallet?.balance,
