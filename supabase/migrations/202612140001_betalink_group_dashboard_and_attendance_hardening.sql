@@ -1,7 +1,7 @@
 -- Group-owner progress dashboard and idempotent daily attendance processing.
 -- This migration does not change BP amounts, group capacity, or the 14-day clock.
 
-create or replace function public.betalink_group_management_snapshot(p_group_id uuid)
+create or replace function private.betalink_group_management_snapshot(p_group_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -77,6 +77,17 @@ begin
 
   return result;
 end;
+$fn$;
+revoke all on function private.betalink_group_management_snapshot(uuid) from public, anon;
+grant execute on function private.betalink_group_management_snapshot(uuid) to authenticated;
+
+create or replace function public.betalink_group_management_snapshot(p_group_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = public, private, pg_temp
+as $fn$
+  select private.betalink_group_management_snapshot(p_group_id);
 $fn$;
 revoke all on function public.betalink_group_management_snapshot(uuid) from public, anon;
 grant execute on function public.betalink_group_management_snapshot(uuid) to authenticated;
@@ -271,7 +282,7 @@ end;
 $cron$;
 
 -- One lightweight home-screen query; returns only the signed-in user's own daily workload.
-create or replace function public.betalink_daily_dashboard()
+create or replace function private.betalink_daily_dashboard()
 returns jsonb
 language plpgsql
 stable
@@ -335,6 +346,17 @@ begin
 
   return result;
 end;
+$fn$;
+revoke all on function private.betalink_daily_dashboard() from public, anon;
+grant execute on function private.betalink_daily_dashboard() to authenticated;
+
+create or replace function public.betalink_daily_dashboard()
+returns jsonb
+language sql
+security invoker
+set search_path = public, private, pg_temp
+as $fn$
+  select private.betalink_daily_dashboard();
 $fn$;
 revoke all on function public.betalink_daily_dashboard() from public, anon;
 grant execute on function public.betalink_daily_dashboard() to authenticated;
@@ -410,7 +432,7 @@ where p.user_id = (select auth.uid());
 revoke all privileges on public.betalink_tester_reliability from anon, authenticated;
 grant select on public.betalink_tester_reliability to authenticated;
 
-create or replace function public.betalink_tester_reliability_for_campaign(p_campaign_id uuid, p_tester_id uuid)
+create or replace function private.betalink_tester_reliability_for_campaign(p_campaign_id uuid, p_tester_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -469,6 +491,17 @@ begin
   ) into result;
   return result;
 end;
+$fn$;
+revoke all on function private.betalink_tester_reliability_for_campaign(uuid, uuid) from public, anon;
+grant execute on function private.betalink_tester_reliability_for_campaign(uuid, uuid) to authenticated;
+
+create or replace function public.betalink_tester_reliability_for_campaign(p_campaign_id uuid, p_tester_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = public, private, pg_temp
+as $fn$
+  select private.betalink_tester_reliability_for_campaign(p_campaign_id, p_tester_id);
 $fn$;
 revoke all on function public.betalink_tester_reliability_for_campaign(uuid, uuid) from public, anon;
 grant execute on function public.betalink_tester_reliability_for_campaign(uuid, uuid) to authenticated;
