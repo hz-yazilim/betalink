@@ -961,6 +961,18 @@ class CampaignRepository(context: Context) {
         return body.trim().equals("true", ignoreCase = true) to null
     }
 
+    fun groupCompletionConfirmed(groupId: String): Pair<Boolean?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_group_is_completion_confirmed",
+            "POST",
+            token,
+            JSONObject().put("p_group_id", groupId)
+        )
+        if (status !in 200..299) return null to message(body)
+        return body.trim().equals("true", ignoreCase = true) to null
+    }
+
     fun confirmGroupTestCompleted(groupId: String): Pair<Boolean?, String?> {
         val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
         val (status, body) = call(
