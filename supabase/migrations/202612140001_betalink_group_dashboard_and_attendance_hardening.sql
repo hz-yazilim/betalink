@@ -609,3 +609,8 @@ $function$;
 
 revoke all on function private.betalink_public_user_profile(uuid) from public, anon;
 grant execute on function private.betalink_public_user_profile(uuid) to authenticated;
+
+-- Keep tester submission notes separate from the developer's requested corrections.
+alter table public.task_completions
+  add column if not exists review_notes text not null default '';
+grant update (review_notes) on public.task_completions to authenticated;
