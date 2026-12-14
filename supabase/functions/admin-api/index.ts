@@ -301,6 +301,22 @@ Deno.serve(async (req: Request) => {
     return Response.json({ success: true }, { headers: cors });
   }
 
+  if (action === "delete_support_ticket") {
+    const ticketId = String(payload.ticket_id ?? "").trim();
+    if (!ticketId) return Response.json({ error: "Ticket id required" }, { status: 400, headers: cors });
+    const { data: ticket, error: lookupError } = await admin.from("support_tickets")
+      .select("id,subject,user_id").eq("id", ticketId).maybeSingle();
+    if (lookupError || !ticket) return Response.json({ error: "Destek talebi bulunamadı." }, { status: 404, headers: cors });
+    const { error: auditError } = await admin.from("admin_audit_logs").insert({
+      actor_id: userData.user.id, action: "delete_support_ticket", target_type: "support_ticket",
+      target_id: ticketId, metadata: { subject: ticket.subject, user_id: ticket.user_id },
+    });
+    if (auditError) return Response.json({ error: "Silme işlemi kayıt altına alınamadı; talep silinmedi." }, { status: 500, headers: cors });
+    const { error } = await admin.from("support_tickets").delete().eq("id", ticketId);
+    if (error) return Response.json({ error: "Destek talebi silinemedi." }, { status: 500, headers: cors });
+    return Response.json({ success: true }, { headers: cors });
+  }
+
   if (action === "resolve_support_ticket") {
     const ticketId = String(payload.ticket_id ?? "");
     const reply = String(payload.reply ?? "").trim();
