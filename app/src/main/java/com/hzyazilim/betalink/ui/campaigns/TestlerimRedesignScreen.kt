@@ -91,7 +91,7 @@ fun TestlerimRedesignScreen() {
                             val total = a.activeTesterSlots + a.completedTests + a.droppedTesterSlots
                             val rate = if (total == 0) 0 else (a.completedTests * 100 / total).coerceIn(0, 100)
                             Text("Test tamamlama oranı: " + rate + "%", style = MaterialTheme.typography.titleMedium)
-                            LinearProgressIndicator(progress = { rate / 100f }, Modifier.fillMaxWidth())
+                            LinearProgressIndicator(progress = { rate / 100f }, modifier = Modifier.fillMaxWidth())
                             TestMetricGrid(listOf(
                                 "Kampanya" to a.campaigns.toString(), "Açık" to a.openCampaigns.toString(),
                                 "Tamamlanan" to a.completedCampaigns.toString(), "Aktif tester katılımı" to a.activeTesterSlots.toString(),
@@ -103,8 +103,8 @@ fun TestlerimRedesignScreen() {
                         }
                     }
                 }
-                TextButton(onClick = { refresh++ }, Modifier.fillMaxWidth()) { Text("Analizleri ve kampanyaları yenile") }
-                Button(onClick = { showCreate = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+                TextButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Analizleri ve kampanyaları yenile") }
+                Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
                     Text("+ Kampanya oluştur · 50 BP")
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
@@ -128,8 +128,8 @@ fun TestlerimRedesignScreen() {
                             }
                             Text(active.toString() + "/" + item.targetTesters, color = MaterialTheme.colorScheme.secondary)
                         }
-                        LinearProgressIndicator(progress = { (active.toFloat() / item.targetTesters.coerceAtLeast(1)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
-                        Button(onClick = { campaign = item; section = null; tester = null }, Modifier.fillMaxWidth()) { Text("Detaylar  ⌄") }
+                        LinearProgressIndicator(progress = { (active.toFloat() / item.targetTesters.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = { campaign = item; section = null; tester = null }, modifier = Modifier.fillMaxWidth()) { Text("Detaylar  ⌄") }
                     }
                 }
             }
@@ -293,7 +293,7 @@ private fun CampaignSectionDrilldown(
                                     TextButton(onClick = { onApplicantAction(person, "rejected") }) { Text("Reddet") }
                                 }
                             }
-                            Button(onClick = { onOpenTester(person) }, Modifier.fillMaxWidth()) { Text("İncele") }
+                            Button(onClick = { onOpenTester(person) }, modifier = Modifier.fillMaxWidth()) { Text("İncele") }
                         }
                     }
                 }
