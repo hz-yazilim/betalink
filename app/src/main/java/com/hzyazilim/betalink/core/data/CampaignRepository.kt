@@ -643,7 +643,7 @@ class CampaignRepository(context: Context) {
                 connection.readTimeout = 30000
                 connection.doOutput = true
                 connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                connection.setRequestProperty("Authorization", "Bearer $token")
+                if (!token.isNullOrBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
                 connection.setRequestProperty("Content-Type", mime)
                 connection.setRequestProperty("x-upsert", "false")
                 connection.outputStream.use { it.write(bytes) }
@@ -1500,7 +1500,7 @@ class CampaignRepository(context: Context) {
 
     private fun utcNow(): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
 
-    private fun call(path: String, method: String, token: String, body: JSONObject? = null): Pair<Int, String> {
+    private fun call(path: String, method: String, token: String?, body: JSONObject? = null): Pair<Int, String> {
         val connection = URL(BuildConfig.SUPABASE_URL + path).openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = method
