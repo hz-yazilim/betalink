@@ -30,7 +30,8 @@ data class AdminDashboard(
     val pendingReports: List<AdminReport>,
     val supportTickets: List<AdminSupportTicket>,
     val usersList: List<AdminUser>,
-    val groupsList: List<AdminGroup>
+    val groupsList: List<AdminGroup>,
+    val whatsappGroupUrl: String
 )
 
 class AdminApiRepository(context: Context) {
@@ -69,7 +70,8 @@ class AdminApiRepository(context: Context) {
         val groupsList = (0 until groupsArray.length()).map { i -> groupsArray.getJSONObject(i).let { AdminGroup(it.getString("id"), it.optString("name"), it.optString("description"), it.optString("tracking_status")) } }
         return AdminDashboard(
             stats.optInt("users"), stats.optInt("campaigns"), stats.optInt("reports"),
-            stats.optInt("groups"), reports, support, usersList, groupsList
+            stats.optInt("groups"), reports, support, usersList, groupsList,
+            json.optString("whatsappGroupUrl")
         ) to null
     }
 
@@ -125,6 +127,12 @@ class AdminApiRepository(context: Context) {
     fun blockUser(userId: String): String? {
         val token = sessions.read()?.first ?: return "Oturum bulunamadı."
         val (code, body) = call("POST", token, JSONObject().put("action", "block_user").put("user_id", userId))
+        return if (code in 200..299) null else error(body)
+    }
+
+    fun saveWhatsAppGroupUrl(url: String): String? {
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val (code, body) = call("POST", token, JSONObject().put("action", "save_whatsapp_group_url").put("url", url.trim()))
         return if (code in 200..299) null else error(body)
     }
 

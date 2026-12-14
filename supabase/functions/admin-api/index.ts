@@ -48,7 +48,7 @@ Deno.serve(async (req: Request) => {
   });
 
   if (req.method === "GET") {
-    const [users, campaigns, reports, groups, pending, support, userRows, groupRows] = await Promise.all([
+    const [users, campaigns, reports, groups, pending, support, userRows, groupRows, communitySettings] = await Promise.all([
       admin.from("profiles").select("user_id", { count: "exact", head: true }),
       admin.from("campaigns").select("id", { count: "exact", head: true }),
       admin.from("reports").select("id", { count: "exact", head: true }),
@@ -57,8 +57,9 @@ Deno.serve(async (req: Request) => {
       admin.from("support_tickets").select("id,user_id,subject,message,status,ticket_type,created_at").in("status", ["open","in_progress"]).order("created_at", { ascending: false }).limit(50),
       admin.from("profiles").select("user_id,display_name").order("created_at", { ascending: false }).limit(1000),
       admin.from("tester_groups").select("id,name,description,created_by,tracking_status,created_at").order("created_at", { ascending: false }).limit(200),
+      admin.from("betalink_app_settings").select("setting_value").eq("setting_key", "whatsapp_group_url").maybeSingle(),
     ]);
-    if (pending.error || support.error || userRows.error || groupRows.error) return Response.json({ error: "Could not load admin data" }, { status: 500, headers: cors });
+    if (pending.error || support.error || userRows.error || groupRows.error || communitySettings.error) return Response.json({ error: "Could not load admin data" }, { status: 500, headers: cors });
 
     // Auth emails are private account data: fetch them only inside this owner-verified
     // service-role function. Never expose them through the public profiles table.
@@ -99,6 +100,7 @@ Deno.serve(async (req: Request) => {
       supportTickets,
       usersList,
       groupsList: groupRows.data ?? [],
+      whatsappGroupUrl: communitySettings.data?.setting_value ?? "",
     }, { headers: cors });
   }
 
@@ -106,6 +108,29 @@ Deno.serve(async (req: Request) => {
   try { payload = await req.json(); } catch { return Response.json({ error: "Invalid JSON body" }, { status: 400, headers: cors }); }
 
   const action = payload.action;
+
+  if (action === "save_whatsapp_group_url") {
+    const groupUrl = String(payload.url ?? "").trim();
+    if (groupUrl.length > 500) return Response.json({ error: "WhatsApp bağlantısı çok uzun." }, { status: 400, headers: cors });
+    if (groupUrl.length > 0) {
+      let parsed: URL;
+      try { parsed = new URL(groupUrl); } catch { return Response.json({ error: "Geçerli bir WhatsApp grup bağlantısı gir." }, { status: 400, headers: cors }); }
+      if (parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "chat.whatsapp.com" || !parsed.pathname.replaceAll("/", "")) {
+        return Response.json({ error: "Yalnızca https://chat.whatsapp.com/ ile başlayan grup davet bağlantısı kullanılabilir." }, { status: 400, headers: cors });
+      }
+    }
+    const { error } = await admin.from("betalink_app_settings").upsert({
+      setting_key: "whatsapp_group_url",
+      setting_value: groupUrl,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "setting_key" });
+    if (error) return Response.json({ error: "WhatsApp grup bağlantısı kaydedilemedi." }, { status: 500, headers: cors });
+    await admin.from("admin_audit_logs").insert({
+      actor_id: userData.user.id, action: "save_whatsapp_group_url", target_type: "platform",
+      target_id: "whatsapp_group_url", metadata: { enabled: groupUrl.length > 0 },
+    });
+    return Response.json({ success: true, enabled: groupUrl.length > 0 }, { headers: cors });
+  }
 
   if (action === "delete_user") {
     const targetId = String(payload.user_id ?? "").trim();

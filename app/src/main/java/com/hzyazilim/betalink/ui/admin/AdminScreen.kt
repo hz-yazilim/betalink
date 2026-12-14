@@ -59,11 +59,14 @@ fun AdminScreen(onClose: () -> Unit) {
     var bpReason by remember { mutableStateOf("Yönetici puan düzenlemesi") }
     var newGroupName by remember { mutableStateOf("") }
     var newGroupDescription by remember { mutableStateOf("") }
+    var whatsappGroupUrl by remember { mutableStateOf("") }
+    var communitySaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(refresh) {
         loading = true
         val result = withContext(Dispatchers.IO) { repository.dashboard() }
         dashboard = result.first
+        whatsappGroupUrl = result.first?.whatsappGroupUrl.orEmpty()
         message = result.second
         loading = false
     }
@@ -94,6 +97,45 @@ fun AdminScreen(onClose: () -> Unit) {
             }
             Button(onClick = { showAnnouncement = true }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Text("Tüm kullanıcılara duyuru gönder")
+            }
+
+            Text("Ana sayfa · WhatsApp topluluk bağlantısı", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp))
+            Text("Bağlantıyı değiştir veya alanı boş bırakarak ana sayfadan kaldır. Kaydettiğinde kullanıcıların ana sayfasına yansır.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            OutlinedTextField(
+                value = whatsappGroupUrl,
+                onValueChange = { whatsappGroupUrl = it.take(500) },
+                label = { Text("WhatsApp grup davet bağlantısı") },
+                placeholder = { Text("https://chat.whatsapp.com/...") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    enabled = !communitySaving,
+                    onClick = {
+                        scope.launch {
+                            communitySaving = true
+                            val error = withContext(Dispatchers.IO) { repository.saveWhatsAppGroupUrl(whatsappGroupUrl) }
+                            message = error ?: if (whatsappGroupUrl.isBlank()) "WhatsApp bağlantısı ana sayfadan kaldırıldı." else "WhatsApp bağlantısı güncellendi."
+                            if (error == null) refresh++
+                            communitySaving = false
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (communitySaving) "Kaydediliyor…" else "Bağlantıyı kaydet") }
+                TextButton(
+                    enabled = !communitySaving && whatsappGroupUrl.isNotBlank(),
+                    onClick = {
+                        whatsappGroupUrl = ""
+                        scope.launch {
+                            communitySaving = true
+                            val error = withContext(Dispatchers.IO) { repository.saveWhatsAppGroupUrl("") }
+                            message = error ?: "WhatsApp bağlantısı ana sayfadan kaldırıldı."
+                            if (error == null) refresh++
+                            communitySaving = false
+                        }
+                    }
+                ) { Text("Kaldır") }
             }
 
             OutlinedTextField(
