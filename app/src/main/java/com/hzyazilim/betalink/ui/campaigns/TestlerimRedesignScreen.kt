@@ -286,6 +286,7 @@ private fun CampaignSectionDrilldown(
                                 }
                             }
                             if(person.joinedAt.isNotBlank()) Text("Katılım kaydı: " + person.joinedAt.substringBefore("T"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Cihaz: " + person.deviceModel.ifBlank { "Bilgi paylaşılmamış" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if(person.accountEmail.isNotBlank()) Text(person.accountEmail, fontSize = 11.sp)
                             if(section == "Başvuruları Yönet" && person.status in listOf("applied", "waitlisted")) {
                                 Row {
@@ -358,6 +359,7 @@ private fun TesterDrilldown(
         Text(tester.displayName.ifBlank { "Tester profili" }, style = MaterialTheme.typography.headlineSmall)
         TestInfoCard("PROFİL", listOf(tester.displayName.ifBlank { "Betalink kullanıcısı" }, "Durum: " + tester.status,
             "Katılım kaydı: " + tester.joinedAt.substringBefore("T").ifBlank { "Tarih yok" },
+            "Cihaz: " + tester.deviceModel.ifBlank { "Bilgi paylaşılmamış" },
             tester.accountEmail.ifBlank { "Hesap e-postası paylaşılmamış" }))
         TestInfoCard("GÖREV DURUMU", listOf(
             "Görev teslimi: " + submissions.size,
