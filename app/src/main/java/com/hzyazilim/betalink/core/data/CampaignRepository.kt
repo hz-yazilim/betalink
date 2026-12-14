@@ -1004,6 +1004,34 @@ class CampaignRepository(context: Context) {
         return base.map { it.copy(displayName = names[it.testerId].orEmpty(), email = emails[it.testerId].orEmpty(), accountEmail = accountEmails[it.testerId].orEmpty()) } to null
     }
 
+    fun campaignTesterNotes(campaignId: String, testerId: String): Pair<List<String>, String?> {
+        val token = sessions.read()?.first ?: return emptyList<String>() to "Oturum bulunamadı."
+        val campaign = URLEncoder.encode(campaignId, "UTF-8")
+        val tester = URLEncoder.encode(testerId, "UTF-8")
+        val (status, body) = call(
+            "/rest/v1/campaign_tester_notes?select=note,created_at&campaign_id=eq.$campaign&tester_id=eq.$tester&order=created_at.desc&limit=20",
+            "GET", token
+        )
+        if (status !in 200..299) return emptyList<String>() to message(body)
+        val rows = JSONArray(body)
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            row.optString("created_at") + " · " + row.optString("note")
+        } to null
+    }
+
+    fun addCampaignTesterNote(campaignId: String, testerId: String, note: String): String? {
+        val clean = note.trim()
+        if (clean.isEmpty() || clean.length > 1000) return "Not 1-1000 karakter arasında olmalı."
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val body = JSONObject()
+            .put("campaign_id", campaignId)
+            .put("tester_id", testerId)
+            .put("note", clean)
+        val (status, response) = call("/rest/v1/campaign_tester_notes", "POST", token, body)
+        return if (status in 200..299) null else message(response)
+    }
+
     fun campaignAccountEmailConsent(campaignId: String): Pair<Boolean, String?> {
         val token = sessions.read()?.first ?: return false to "Oturum bulunamadı."
         val (status, body) = call("/rest/v1/rpc/betalink_campaign_account_email_consent", "POST", token, JSONObject().put("p_campaign_id", campaignId))
