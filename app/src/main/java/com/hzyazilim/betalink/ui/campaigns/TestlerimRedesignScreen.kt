@@ -33,6 +33,7 @@ fun TestlerimRedesignScreen() {
     var submissions by remember { mutableStateOf<List<TaskSubmission>>(emptyList()) }
     var feedback by remember { mutableStateOf<List<FeedbackItem>>(emptyList()) }
     var report by remember { mutableStateOf<CampaignReport?>(null) }
+    var attendanceSummary by remember { mutableStateOf<CampaignAttendanceSummary?>(null) }
     var campaign by remember { mutableStateOf<Campaign?>(null) }
     var section by remember { mutableStateOf<String?>(null) }
     var tester by remember { mutableStateOf<CampaignMember?>(null) }
@@ -61,8 +62,10 @@ fun TestlerimRedesignScreen() {
         val s = withContext(Dispatchers.IO) { repo.taskSubmissions(c.id) }
         val f = withContext(Dispatchers.IO) { repo.feedbackForCampaign(c.id) }
         val r = withContext(Dispatchers.IO) { repo.campaignReport(c.id) }
+        val attendance = withContext(Dispatchers.IO) { repo.campaignAttendanceSummary(c.id) }
         applicants = a.first; tasks = t.first; submissions = s.first; feedback = f.first; report = r.first
-        message = a.second ?: t.second ?: s.second ?: f.second ?: r.second
+        attendanceSummary = attendance.first
+        message = a.second ?: t.second ?: s.second ?: f.second ?: r.second ?: attendance.second
         detailLoading = false
     }
     LaunchedEffect(tester?.testerId, campaign?.id) {
@@ -141,13 +144,20 @@ fun TestlerimRedesignScreen() {
                 submissions.filter { it.testerId == tester!!.testerId },
                 feedback.filter { it.testerId == tester!!.testerId }, { tester = null })
             section != null -> CampaignSectionDrilldown(
-                c, section!!, applicants, tasks, submissions, feedback, report, attendanceBusy,
+                c, section!!, applicants, tasks, submissions, feedback, report, attendanceSummary, attendanceBusy,
                 { section = null }, { tester = it },
                 { member, status ->
                     scope.launch {
                         val error = withContext(Dispatchers.IO) { repo.reviewApplicant(member.id, status) }
                         message = error ?: "Başvuru güncellendi."
                         if (error == null) applicants = withContext(Dispatchers.IO) { repo.applicants(c.id) }.first
+                    }
+                },
+                { item, reply, resolved ->
+                    scope.launch {
+                        val error = withContext(Dispatchers.IO) { repo.replyToFeedback(item.id, reply, resolved) }
+                        message = error ?: "Geri bildirime yanıt gönderildi."
+                        if (error == null) feedback = withContext(Dispatchers.IO) { repo.feedbackForCampaign(c.id) }.first
                     }
                 },
                 {
@@ -157,6 +167,7 @@ fun TestlerimRedesignScreen() {
                         message = result.second ?: result.first
                         applicants = withContext(Dispatchers.IO) { repo.applicants(c.id) }.first
                         report = withContext(Dispatchers.IO) { repo.campaignReport(c.id) }.first
+                        attendanceSummary = withContext(Dispatchers.IO) { repo.campaignAttendanceSummary(c.id) }.first
                         attendanceBusy = false
                     }
                 }
@@ -254,24 +265,42 @@ private fun CampaignOverviewDrilldown(
 @Composable
 private fun CampaignSectionDrilldown(
     campaign: Campaign, section: String, applicants: List<CampaignMember>, tasks: List<CampaignTask>,
-    submissions: List<TaskSubmission>, feedback: List<FeedbackItem>, report: CampaignReport?,
+    submissions: List<TaskSubmission>, feedback: List<FeedbackItem>, report: CampaignReport?, attendanceSummary: CampaignAttendanceSummary?,
     attendanceBusy: Boolean, onBack: () -> Unit, onOpenTester: (CampaignMember) -> Unit,
-    onApplicantAction: (CampaignMember, String) -> Unit, onAttendance: () -> Unit
+    onApplicantAction: (CampaignMember, String) -> Unit,
+    onFeedbackReply: (FeedbackItem, String, Boolean) -> Unit, onAttendance: () -> Unit
 ) {
     val title = if (section == "Başvuruları Yönet") "Başvurular" else if (section == "Kullanıcılar / Testerler") "Testerler" else section
     val people = when(section) {
-        "Başvuruları Yönet" -> applicants
+        "Başvuruları Yönet" -> applicants.filter { it.status in listOf("applied", "waitlisted") }
         "Devamsızlık Kontrolü" -> applicants.filter { it.status == "dropped" }
         else -> applicants.filter { it.status in listOf("accepted", "opted_in", "active", "completed") }
     }
+    var replyTarget by remember { mutableStateOf<FeedbackItem?>(null) }
+    var replyText by remember { mutableStateOf("") }
+    var resolveReply by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B14)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
         Text(testDisplayCampaignName(campaign.appName) + "  ›  " + title, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         Text(title, style = MaterialTheme.typography.headlineSmall)
         when(section) {
             "Başvuruları Yönet", "Kullanıcılar / Testerler", "Devamsızlık Kontrolü" -> {
-                if(section == "Devamsızlık Kontrolü") Button(onClick = onAttendance, enabled = !attendanceBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text(if(attendanceBusy) "Kontrol ediliyor…" else "Devamsızlık kontrolünü çalıştır")
+                if(section == "Devamsızlık Kontrolü") {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D2E))) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("GÜNLÜK TEST BİLDİRİMİ", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp)
+                            Text("Kontrol günü: " + (attendanceSummary?.processedDate ?: "—"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("BASAN  ${attendanceSummary?.checkedInCount ?: 0}", color = Color(0xFF55D6A4), style = MaterialTheme.typography.titleSmall)
+                                Text("BASMAYAN  ${attendanceSummary?.missingCount ?: 0}", color = Color(0xFFFF8B83), style = MaterialTheme.typography.titleSmall)
+                            }
+                            LinearProgressIndicator(progress = { if ((attendanceSummary?.eligibleCount ?: 0) == 0) 0f else attendanceSummary!!.checkedInCount.toFloat() / attendanceSummary.eligibleCount }, modifier = Modifier.fillMaxWidth())
+                            Text("Aktif tester: ${attendanceSummary?.eligibleCount ?: 0}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Button(onClick = onAttendance, enabled = !attendanceBusy, modifier = Modifier.fillMaxWidth()) {
+                        Text(if(attendanceBusy) "Kontrol ediliyor…" else "Devamsızlık kontrolünü çalıştır")
+                    }
                 }
                 if(people.isEmpty()) TestEmptyCard("Kayıt bulunamadı", "Bu bölümde gösterilecek gerçek kayıt bulunmuyor.")
                 people.forEach { person ->
@@ -290,14 +319,15 @@ private fun CampaignSectionDrilldown(
                             if(person.joinedAt.isNotBlank()) Text("Katılım kaydı: " + person.joinedAt.substringBefore("T"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("Cihaz: " + person.deviceModel.ifBlank { "Bilgi paylaşılmamış" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if(person.accountEmail.isNotBlank()) Text(person.accountEmail, fontSize = 11.sp)
-                            if(section == "Başvuruları Yönet" && person.status in listOf("applied", "waitlisted")) {
-                                Row {
-                                    TextButton(onClick = { onApplicantAction(person, "accepted") }) { Text("Onayla") }
-                                    TextButton(onClick = { onApplicantAction(person, "waitlisted") }) { Text("Yedek") }
-                                    TextButton(onClick = { onApplicantAction(person, "rejected") }) { Text("Reddet") }
+                            if(section == "Başvuruları Yönet") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { onApplicantAction(person, "accepted") }, modifier = Modifier.weight(1f)) { Text("Onayla") }
+                                    TextButton(onClick = { onApplicantAction(person, "waitlisted") }, modifier = Modifier.weight(1f)) { Text("Yedek") }
+                                    TextButton(onClick = { onApplicantAction(person, "rejected") }, modifier = Modifier.weight(1f)) { Text("Reddet") }
                                 }
+                            } else {
+                                Button(onClick = { onOpenTester(person) }, modifier = Modifier.fillMaxWidth()) { Text("Kullanıcı profilini aç") }
                             }
-                            Button(onClick = { onOpenTester(person) }, modifier = Modifier.fillMaxWidth()) { Text("İncele") }
                         }
                     }
                 }
@@ -310,7 +340,18 @@ private fun CampaignSectionDrilldown(
                         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(task.title, style = MaterialTheme.typography.titleSmall)
                             Text(task.description.ifBlank { "Açıklama eklenmemiş." }, fontSize = 12.sp)
-                            Text(submissions.count { it.taskTitle == task.title }.toString() + " teslim", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                            val taskRows = submissions.filter { it.taskTitle == task.title }
+                            val activeCount = applicants.count { it.status in listOf("accepted", "opted_in", "active", "completed") }
+                            val approved = taskRows.count { it.status == "approved" }
+                            val pending = taskRows.count { it.status == "submitted" }
+                            val changes = taskRows.count { it.status == "needs_changes" }
+                            Text("${taskRows.size}/$activeCount tester teslim yaptı", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Onaylı: $approved", color = Color(0xFF55D6A4), fontSize = 10.sp)
+                                Text("İncelemede: $pending", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
+                                Text("Düzeltme: $changes", color = Color(0xFFFFB86B), fontSize = 10.sp)
+                            }
+                            LinearProgressIndicator(progress = { if (activeCount == 0) 0f else (approved.toFloat() / activeCount).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -323,6 +364,13 @@ private fun CampaignSectionDrilldown(
                         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text((item.rating?.toString() ?: "—") + "/5 · " + item.status, color = MaterialTheme.colorScheme.secondary)
                             Text(item.body)
+                            if (!item.reply.isNullOrBlank()) {
+                                Text("Geliştirici yanıtı", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp)
+                                Text(item.reply, fontSize = 12.sp)
+                            }
+                            OutlinedButton(onClick = { replyTarget = item; replyText = item.reply.orEmpty(); resolveReply = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (item.reply.isNullOrBlank()) "＋ Yanıtla" else "Yanıtı düzenle")
+                            }
                         }
                     }
                 }
@@ -338,6 +386,24 @@ private fun CampaignSectionDrilldown(
                 ))
             }
         }
+    }
+    replyTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { replyTarget = null },
+            title = { Text("Geri bildirime yanıt ver") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(item.body, fontSize = 12.sp)
+                    OutlinedTextField(replyText, { replyText = it.take(2000) }, label = { Text("Yanıtın") }, minLines = 3)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = resolveReply, onCheckedChange = { resolveReply = it })
+                        Text("Yanıtlayınca çözüldü olarak işaretle", fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = { Button(enabled = replyText.trim().isNotEmpty(), onClick = { onFeedbackReply(item, replyText.trim(), resolveReply); replyTarget = null }) { Text("Yanıtı gönder") } },
+            dismissButton = { TextButton(onClick = { replyTarget = null }) { Text("Vazgeç") } }
+        )
     }
 }
 
