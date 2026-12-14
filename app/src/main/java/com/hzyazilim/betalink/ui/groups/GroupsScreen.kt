@@ -401,7 +401,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                         val todayUtc = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                             .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
                         val checkedToday = todayUtc in groupCheckins
-                        if (snapshot.status == "running" && !group.isCreator) {
+                        if (snapshot.status == "running") {
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                                 colors = CardDefaults.cardColors(
