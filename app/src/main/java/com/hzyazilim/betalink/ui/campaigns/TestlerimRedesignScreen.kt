@@ -262,7 +262,7 @@ private fun CampaignSectionDrilldown(
         "Devamsızlık Kontrolü" -> applicants.filter { it.status == "dropped" }
         else -> applicants.filter { it.status in listOf("accepted", "opted_in", "active", "completed") }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0B14)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
         Text(campaign.appName + "  ›  " + title, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         Text(title, style = MaterialTheme.typography.headlineSmall)
