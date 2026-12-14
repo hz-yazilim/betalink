@@ -71,7 +71,8 @@ data class Campaign(
     val minimumAndroid: Int?,
     val membershipStatus: String? = null,
     val joinedAt: String? = null,
-    val participantCount: Int = 0
+    val participantCount: Int = 0,
+    val applicationCount: Int = 0
 )
 
 class CampaignRepository(context: Context) {
@@ -121,14 +122,7 @@ class CampaignRepository(context: Context) {
             "GET", token
         )
         if (status !in 200..299) return emptyList<Campaign>() to message(body)
-        val countsResponse = call("/rest/v1/rpc/betalink_public_campaign_member_counts", "POST", token, JSONObject())
-        val participantCounts = if (countsResponse.first in 200..299) {
-            val rows = JSONArray(countsResponse.second)
-            (0 until rows.length()).associate { i ->
-                val row = rows.getJSONObject(i)
-                row.optString("campaign_id") to row.optInt("member_count")
-            }
-        } else emptyMap()
+        val campaignStats = campaignMemberStats(token).first
         val array = JSONArray(body)
         return (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
@@ -137,9 +131,24 @@ class CampaignRepository(context: Context) {
                 j.optString("category"), j.getString("play_opt_in_url"),
                 j.optInt("target_testers", 12), j.optString("status"),
                 if (j.isNull("minimum_android_version")) null else j.optInt("minimum_android_version"),
-                participantCount = participantCounts[j.getString("id")] ?: 0
+                participantCount = campaignStats[j.getString("id")]?.first ?: 0,
+                applicationCount = campaignStats[j.getString("id")]?.second ?: 0
             )
         }.filter { it.minimumAndroid == null || it.minimumAndroid <= (Build.VERSION.RELEASE.substringBefore(".").toIntOrNull() ?: Build.VERSION.SDK_INT) } to null
+    }
+
+    private fun campaignMemberStats(token: String): Pair<Map<String, Pair<Int, Int>>, String?> {
+        val (status, body) = call("/rest/v1/rpc/betalink_public_campaign_member_stats", "POST", token, JSONObject())
+        if (status !in 200..299) return emptyMap<String, Pair<Int, Int>>() to message(body)
+        return try {
+            val rows = JSONArray(body)
+            (0 until rows.length()).associate { index ->
+                val row = rows.getJSONObject(index)
+                row.optString("campaign_id") to (row.optInt("participant_count") to row.optInt("application_count"))
+            } to null
+        } catch (_: Exception) {
+            emptyMap<String, Pair<Int, Int>>() to "Kampanya katılım sayıları okunamadı."
+        }
     }
 
     fun syncTesterDevice(): String? {
@@ -1030,13 +1039,16 @@ class CampaignRepository(context: Context) {
         )
         if (status !in 200..299) return emptyList<Campaign>() to message(body)
         val array = JSONArray(body)
+        val stats = campaignMemberStats(token).first
         val result = (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
             Campaign(
                 j.getString("id"), j.getString("app_name"), j.optString("description"),
                 j.optString("category"), j.getString("play_opt_in_url"),
                 j.optInt("target_testers", 12), j.optString("status"),
-                if (j.isNull("minimum_android_version")) null else j.optInt("minimum_android_version")
+                if (j.isNull("minimum_android_version")) null else j.optInt("minimum_android_version"),
+                participantCount = stats[j.getString("id")]?.first ?: 0,
+                applicationCount = stats[j.getString("id")]?.second ?: 0
             )
         }
         return result to null
@@ -1255,6 +1267,7 @@ class CampaignRepository(context: Context) {
         )
         if (status !in 200..299) return emptyList<Campaign>() to message(body)
         val array = JSONArray(body)
+        val stats = campaignMemberStats(token).first
         val result = mutableListOf<Campaign>()
         for (i in 0 until array.length()) {
             val campaign = array.getJSONObject(i).optJSONObject("campaigns") ?: continue
@@ -1264,7 +1277,9 @@ class CampaignRepository(context: Context) {
                 campaign.optInt("target_testers", 12), campaign.optString("status"),
                 if (campaign.isNull("minimum_android_version")) null else campaign.optInt("minimum_android_version"),
                 array.getJSONObject(i).optString("status"),
-                array.getJSONObject(i).optString("joined_at").takeIf { it.isNotBlank() && it != "null" }
+                array.getJSONObject(i).optString("joined_at").takeIf { it.isNotBlank() && it != "null" },
+                stats[campaign.getString("id")]?.first ?: 0,
+                stats[campaign.getString("id")]?.second ?: 0
             )
         }
         return result to null
