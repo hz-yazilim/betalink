@@ -270,13 +270,22 @@ Deno.serve(async (req: Request) => {
     if (title.length < 2 || body.length < 2 || title.length > 120 || body.length > 2000) {
       return Response.json({ error: "Announcement title or body is invalid" }, { status: 400, headers: cors });
     }
-    const { data: recipients, error: recipientError } = await admin.from("profiles").select("user_id");
-    if (recipientError) return Response.json({ error: "Could not load recipients" }, { status: 500, headers: cors });
-    const rows = (recipients ?? []).map((row) => ({
+    // Page through every profile: PostgREST's default response cap can otherwise
+    // silently omit recipients once the platform grows beyond the first page.
+    const recipients: Array<{ user_id: string }> = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await admin.from("profiles").select("user_id")
+        .order("created_at", { ascending: true }).range(offset, offset + 999);
+      if (error) return Response.json({ error: "Could not load recipients" }, { status: 500, headers: cors });
+      recipients.push(...(data ?? []));
+      if ((data ?? []).length < 1000) break;
+    }
+    const rows = recipients.map((row) => ({
       recipient_id: row.user_id, notification_type: "announcement", title, body,
     }));
-    if (rows.length > 0) {
-      const { error } = await admin.from("notifications").insert(rows);
+    // Keep insert payloads bounded while still delivering to the complete recipient set.
+    for (let offset = 0; offset < rows.length; offset += 500) {
+      const { error } = await admin.from("notifications").insert(rows.slice(offset, offset + 500));
       if (error) return Response.json({ error: "Announcement delivery failed" }, { status: 500, headers: cors });
     }
     await admin.from("admin_audit_logs").insert({
