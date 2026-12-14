@@ -1003,14 +1003,13 @@ class CampaignRepository(context: Context) {
         if (base.isEmpty()) return emptyList<CampaignMember>() to null
 
         val (emailStatus, emailBody) = call("/rest/v1/rpc/betalink_public_contact_emails", "POST", token, JSONObject())
-        if (emailStatus !in 200..299) return emptyList<CampaignMember>() to message(emailBody)
-        val emails = try {
+        val emails = if (emailStatus in 200..299) try {
             val rows = JSONArray(emailBody)
             (0 until rows.length()).associate {
                 val row = rows.getJSONObject(it)
                 row.optString("user_id") to row.optString("contact_email")
             }
-        } catch (_: Exception) { emptyMap() }
+        } catch (_: Exception) { emptyMap() } else emptyMap()
 
         val accountResponse = call(
             "/rest/v1/rpc/betalink_campaign_member_account_emails",
