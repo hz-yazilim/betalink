@@ -441,7 +441,7 @@ class CampaignRepository(context: Context) {
                 val item = array.getJSONObject(index)
                 GroupManagementMember(
                     userId = item.optString("user_id"),
-                    displayName = item.optString("display_name", "Betalink kullanıcısı"),
+                    displayName = item.optString("display_name", ""),
                     status = item.optString("status"),
                     missedDays = item.optInt("missed_days"),
                     checkedInToday = item.optBoolean("checked_in_today"),
@@ -676,7 +676,7 @@ class CampaignRepository(context: Context) {
             ?: return null to "Bu kullanıcının profili şu anda görüntülenemiyor."
         return PublicUserProfile(
             row.optString("user_id"),
-            row.optString("display_name").ifBlank { "Betalink kullanıcısı" },
+            row.optString("display_name").ifBlank { "" },
             row.optString("bio"),
             row.optString("avatar_url"),
             row.optInt("reputation_points"),
@@ -713,7 +713,7 @@ class CampaignRepository(context: Context) {
             val row = rows.getJSONObject(index)
             DirectoryPerson(
                 row.optString("user_id"),
-                row.optString("display_name").ifBlank { "Betalink kullanıcısı" },
+                row.optString("display_name").ifBlank { "" },
                 false, "", row.optString("bio"), row.optString("avatar_url")
             )
         } to null
@@ -846,7 +846,7 @@ class CampaignRepository(context: Context) {
             val profile = row.optJSONObject("profiles") ?: JSONObject()
             CommunityPost(
                 row.optString("id"), row.optString("author_id"),
-                profile.optString("display_name").ifBlank { "Betalink kullanıcısı" },
+                profile.optString("display_name").ifBlank { "" },
                 row.optString("body"), row.optString("created_at"),
                 profile.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" }
             )
@@ -1208,7 +1208,7 @@ class CampaignRepository(context: Context) {
             val id = row.getString("user_id")
             DirectoryPerson(
                 id,
-                row.optString("display_name").ifBlank { "Betalink kullanıcısı" },
+                row.optString("display_name").ifBlank { "" },
                 row.optBoolean("allow_group_invites", true),
                 publicEmails[id].orEmpty(),
                 row.optString("bio"),
