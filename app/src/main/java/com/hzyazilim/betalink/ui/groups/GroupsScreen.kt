@@ -258,7 +258,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                             Text(member.displayName.ifBlank { "Betalink kullanıcısı" }, style = MaterialTheme.typography.titleSmall)
                             Text("Hesap Gmail\u0027i: " + member.accountEmail.ifBlank { "Kullanıcı paylaşmamış" }, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                             Text(if (member.sharesPlayTestEmail && member.playTestEmail.isNotBlank()) "Play test e-postası: ${member.playTestEmail}" else member.email.ifBlank { "Ayrıca paylaşılmış iletişim e-postası yok" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                            Text("Durum: " + when(member.status) { "approved" -> "Onaylandı"; "pending" -> "Onay bekliyor"; else -> member.status }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            Text("Durum: " + when(member.status) { "approved" -> "Onaylandı"; "pending" -> "Onay bekliyor"; "removed" -> "Gruptan ayrıldı / çıkarıldı"; else -> "Bilinmeyen durum" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             if (member.status == "approved") {
                                 TextButton(onClick = {
                                     scope.launch {
