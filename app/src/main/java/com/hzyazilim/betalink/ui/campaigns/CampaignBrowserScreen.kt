@@ -248,7 +248,7 @@ private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myT
             TextButton(onClick = { showPublicDetails = true }, modifier = Modifier.padding(top = 2.dp)) {
                 Text(campaign.appName, style = MaterialTheme.typography.titleLarge)
             }
-            Text("Teste katılan: $participantCount kişi", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            Text("Teste katılan: $participantCount kişi · Başvuru: ${campaign.applicationCount}", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             if (campaign.description.isNotBlank()) {
                 Text(campaign.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
@@ -340,7 +340,7 @@ private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myT
             title = { Text(campaign.appName) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Teste katılan: $participantCount kişi", color = MaterialTheme.colorScheme.secondary)
+                    Text("Teste katılan: $participantCount kişi · Başvuru: ${campaign.applicationCount}", color = MaterialTheme.colorScheme.secondary)
                     Text(if (campaign.description.isNotBlank()) campaign.description else "Geliştirici henüz uygulama açıklaması eklememiş.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Hedef tester: ${campaign.targetTesters}")
                     Text("Kategori: ${campaign.category}")
