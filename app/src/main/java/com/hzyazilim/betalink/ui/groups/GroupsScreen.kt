@@ -343,7 +343,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                             "running" -> "Test süreci başladı"
                             "completed" -> "14 günlük süreç tamamlandı"
                             "paused" -> "Üye sayısı eksildi · Süre duraklatıldı"
-                            else -> "15 tester bekleniyor"
+                            else -> "En az 12 tester bekleniyor"
                         }
                         Text(statusText, color = MaterialTheme.colorScheme.secondary)
                         Text("${snapshot.approvedMembers}/${snapshot.requiredMembers} onaylı tester · ${(snapshot.approvedMembers * 100 / snapshot.requiredMembers.coerceAtLeast(1)).coerceIn(0,100)}% doluluk")
@@ -466,7 +466,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                             }
                         }
                         if (snapshot.status == "waiting" || snapshot.status == "paused") {
-                            Text("15 tester onaylandığında 14 günlük sayaç başlayacak. Üye sayısı 15'in altına düşerse sayaç durur ve 15 tester yeniden tamamlandığında 14 gün baştan başlar.", fontSize = 11.sp)
+                            Text("En az 12 tester onaylandığında 14 günlük sayaç başlayacak. Üye sayısı 12'nin altına düşerse sayaç durur ve 12 tester yeniden tamamlandığında 14 gün baştan başlar. 12 kişiden fazla katılım da kabul edilir.", fontSize = 11.sp)
                         } else {
                             Text("Testte kullanılacak e-posta adresleri (yalnızca paylaşım izni veren üyeler):", fontSize = 12.sp)
                             if (snapshot.emails.isEmpty()) Text("Henüz paylaşım izni veren üye yok.", fontSize = 11.sp)
