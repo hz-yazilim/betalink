@@ -52,6 +52,7 @@ data class TesterReliability(val testsJoined: Int, val testsCompleted: Int, val 
     val attendancePercent: Int get() = if (dailyCheckins + missedDays == 0) 0 else (dailyCheckins * 100 / (dailyCheckins + missedDays)).coerceIn(0, 100)
 }
 data class CampaignReport(val activeTesters: Int, val backupTesters: Int, val droppedTesters: Int, val totalCheckins: Int, val feedbackCount: Int, val averageRating: Double?, val bugReports: Int, val suggestions: Int, val acceptedTesters: Int)
+data class CampaignAttendanceSummary(val processedDate: String, val eligibleCount: Int, val checkedInCount: Int, val missingCount: Int)
 data class FeedbackSummary(val feedbackCount: Int, val averageRating: Double?, val bugs: Int, val experiences: Int, val suggestions: Int, val resolved: Int)
 data class BugReport(val id: String, val reporterId: String, val description: String, val severity: String, val reproductionSteps: String, val deviceModel: String, val androidVersion: String, val appVersion: String, val attachmentUrl: String?, val status: String, val createdAt: String)
 data class CommunityPost(val id: String, val authorId: String, val authorName: String, val body: String, val createdAt: String, val avatarUrl: String?)
@@ -386,6 +387,26 @@ class CampaignRepository(context: Context) {
             "Kontrol tamamlandı$dateText · $checked eksik bildirim · $dropped kampanyadan çıkarıldı · $promoted yedek tester aktif edildi." to null
         } catch (_: Exception) {
             "Devamsızlık kontrolü tamamlandı. Katılımcı durumları güncellendi." to null
+        }
+    }
+
+    fun campaignAttendanceSummary(campaignId: String): Pair<CampaignAttendanceSummary?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/rpc/betalink_campaign_attendance_summary",
+            "POST", token, JSONObject().put("p_campaign_id", campaignId)
+        )
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONArray(body).optJSONObject(0) ?: JSONObject(body)
+            CampaignAttendanceSummary(
+                row.optString("processed_date"),
+                row.optInt("eligible_count"),
+                row.optInt("checked_in_count"),
+                row.optInt("missing_count")
+            ) to null
+        } catch (_: Exception) {
+            null to "Devamsızlık özeti okunamadı."
         }
     }
 
