@@ -939,7 +939,8 @@ private fun BetaPuanCard(
                 CostChipWidget("Kampanya  50 BP", isGain = false)
                 CostChipWidget("Grup  30 BP", isGain = false)
                 CostChipWidget("Katılım  5 BP", isGain = false)
-                CostChipWidget("Kazanç  +25 BP", isGain = true)
+                CostChipWidget("Günlük giriş  +5 BP", isGain = true)
+                CostChipWidget("Test ödülü  +25 BP", isGain = true)
             }
 
             Spacer(Modifier.height(16.dp))
@@ -1192,7 +1193,8 @@ private fun HowItWorksDialog(onDismiss: () -> Unit) {
                 Text("• Kampanya oluşturma: 50 BP", fontSize = 14.sp)
                 Text("• Tester grubu oluşturma: 30 BP", fontSize = 14.sp)
                 Text("• Açık gruba katılım: 5 BP", fontSize = 14.sp)
-                Text("• Kazanç: Tamamlanan her test 25 BP kazandırır.", fontSize = 14.sp, color = Color(0xFF2EE6A8), fontWeight = FontWeight.Bold)
+                Text("• Günlük giriş: Her Türkiye takvim gününde ilk uygulama girişinde +5 BP.", fontSize = 14.sp, color = Color(0xFF2EE6A8), fontWeight = FontWeight.Bold)
+                Text("• Test ödülü: Tamamlanan her test 25 BP kazandırır.", fontSize = 14.sp, color = Color(0xFF2EE6A8), fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Ek test şartı yoktur; platformda kampanya veya grup açmak için yalnızca yeterli BP bakiyesi aranır.",
