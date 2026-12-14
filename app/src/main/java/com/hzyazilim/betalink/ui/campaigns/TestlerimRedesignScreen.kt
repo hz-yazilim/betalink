@@ -228,7 +228,7 @@ private fun CampaignOverviewDrilldown(
     val active = applicants.count { it.status in listOf("accepted", "opted_in", "active", "completed") }
     val absent = applicants.count { it.status == "dropped" }
     val tiles = listOf(
-        Triple("Başvuruları Yönet", applicants.size, "Başvuruları incele ve yönet."),
+        Triple("Başvuruları Yönet", applicants.count { it.status in listOf("applied", "waitlisted") }, "Bekleyen başvuruları yönet."),
         Triple("Görevler", tasks.size, "Test görevleri ve teslimler."),
         Triple("Geri Bildirimler", feedback.size, "Yorumları ve puanları incele."),
         Triple("Devamsızlık Kontrolü", absent, "Devamsız tester kayıtları."),
@@ -345,7 +345,7 @@ private fun CampaignSectionDrilldown(
                             val approved = taskRows.count { it.status == "approved" }
                             val pending = taskRows.count { it.status == "submitted" }
                             val changes = taskRows.count { it.status == "needs_changes" }
-                            Text("${taskRows.size}/$activeCount tester teslim yaptı", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+                            Text("${taskRows.map { it.testerId }.distinct().size}/$activeCount tester teslim yaptı", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Onaylı: $approved", color = Color(0xFF55D6A4), fontSize = 10.sp)
                                 Text("İncelemede: $pending", color = MaterialTheme.colorScheme.primary, fontSize = 10.sp)
