@@ -740,8 +740,7 @@ private fun CreateCampaignDialog(
 
 @Composable
 fun MyTestsHub() {
-    // Başlık ve içerik aynı kaydırılabilir listede; üstte ikinci bir sabit başlık alanı yok.
-    DeveloperCampaignsScreen()
+    TestlerimRedesignScreen()
 }
 
 private data class MyGroupProgress(
@@ -809,7 +808,7 @@ private fun MyGroupTestsScreen() {
                                 "running" -> "Test devam ediyor"
                                 "completed" -> "14 günlük test tamamlandı"
                                 "paused" -> "Test duraklatıldı"
-                                else -> "15 tester bekleniyor"
+                                else -> "En az 12 tester bekleniyor"
                             },
                             color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp
                         )
@@ -820,7 +819,7 @@ private fun MyGroupTestsScreen() {
                             when (item.snapshot.status) {
                                 "completed" -> "25 BP grup ödülü tamamlandı"
                                 "running", "paused" -> "Bekleyen ödül: 25 BP"
-                                else -> "Ödül, 15 onaylı tester ve 14 günlük süreç tamamlandığında verilir"
+                                else -> "Ödül, en az 12 onaylı tester ve 14 günlük süreç tamamlandığında verilir"
                             },
                             color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp
                         )

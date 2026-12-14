@@ -12,7 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "")
+data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "", val joinedAt: String = "")
 data class TesterGroup(val id: String, val name: String, val description: String, val isPrivate: Boolean, val membershipStatus: String?, val isCreator: Boolean)
 data class GroupMember(val id: String, val userId: String, val status: String, val displayName: String = "", val email: String = "", val playTestEmail: String = "", val sharesPlayTestEmail: Boolean = false, val accountEmail: String = "")
 data class DirectoryPerson(val id: String, val displayName: String, val canReceiveInvites: Boolean, val publicEmail: String = "", val bio: String = "", val avatarUrl: String = "")
@@ -981,14 +981,14 @@ class CampaignRepository(context: Context) {
     fun applicants(campaignId: String): Pair<List<CampaignMember>, String?> {
         val token = sessions.read()?.first ?: return emptyList<CampaignMember>() to "Oturum bulunamadı."
         val (status, body) = call(
-            "/rest/v1/campaign_members?select=id,tester_id,status&campaign_id=eq.$campaignId&order=joined_at.asc",
+            "/rest/v1/campaign_members?select=id,tester_id,status,joined_at&campaign_id=eq.$campaignId&order=joined_at.asc",
             "GET", token
         )
         if (status !in 200..299) return emptyList<CampaignMember>() to message(body)
         val array = JSONArray(body)
         val base = (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
-            CampaignMember(j.getString("id"), j.getString("tester_id"), j.optString("status"))
+            CampaignMember(j.getString("id"), j.getString("tester_id"), j.optString("status"), joinedAt = j.optString("joined_at"))
         }
         if (base.isEmpty()) return emptyList<CampaignMember>() to null
         val ids = base.map { it.testerId }.distinct().joinToString(",")
@@ -1002,6 +1002,34 @@ class CampaignRepository(context: Context) {
             (0 until rows.length()).associate { val row = rows.getJSONObject(it); row.optString("tester_id") to row.optString("account_email") }
         } else emptyMap()
         return base.map { it.copy(displayName = names[it.testerId].orEmpty(), email = emails[it.testerId].orEmpty(), accountEmail = accountEmails[it.testerId].orEmpty()) } to null
+    }
+
+    fun campaignTesterNotes(campaignId: String, testerId: String): Pair<List<String>, String?> {
+        val token = sessions.read()?.first ?: return emptyList<String>() to "Oturum bulunamadı."
+        val campaign = URLEncoder.encode(campaignId, "UTF-8")
+        val tester = URLEncoder.encode(testerId, "UTF-8")
+        val (status, body) = call(
+            "/rest/v1/campaign_tester_notes?select=note,created_at&campaign_id=eq.$campaign&tester_id=eq.$tester&order=created_at.desc&limit=20",
+            "GET", token
+        )
+        if (status !in 200..299) return emptyList<String>() to message(body)
+        val rows = JSONArray(body)
+        return (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            row.optString("created_at") + " · " + row.optString("note")
+        } to null
+    }
+
+    fun addCampaignTesterNote(campaignId: String, testerId: String, note: String): String? {
+        val clean = note.trim()
+        if (clean.isEmpty() || clean.length > 1000) return "Not 1-1000 karakter arasında olmalı."
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val body = JSONObject()
+            .put("campaign_id", campaignId)
+            .put("tester_id", testerId)
+            .put("note", clean)
+        val (status, response) = call("/rest/v1/campaign_tester_notes", "POST", token, body)
+        return if (status in 200..299) null else message(response)
     }
 
     fun campaignAccountEmailConsent(campaignId: String): Pair<Boolean, String?> {
