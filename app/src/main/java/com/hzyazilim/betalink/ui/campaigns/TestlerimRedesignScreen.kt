@@ -136,7 +136,7 @@ fun TestlerimRedesignScreen() {
     } else {
         val c = campaign!!
         when {
-            tester != null -> TesterDrilldown(c, tester!!, reliability,
+            tester != null -> TesterDrilldown(repo, c, tester!!, reliability,
                 submissions.filter { it.testerId == tester!!.testerId },
                 feedback.filter { it.testerId == tester!!.testerId }, { tester = null })
             section != null -> CampaignSectionDrilldown(
@@ -338,9 +338,18 @@ private fun CampaignSectionDrilldown(
 
 @Composable
 private fun TesterDrilldown(
-    campaign: Campaign, tester: CampaignMember, reliability: TesterReliability?,
+    repo: CampaignRepository, campaign: Campaign, tester: CampaignMember, reliability: TesterReliability?,
     submissions: List<TaskSubmission>, feedback: List<FeedbackItem>, onBack: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    var notes by remember(tester.testerId) { mutableStateOf<List<String>>(emptyList()) }
+    var noteText by remember { mutableStateOf("") }
+    var showNoteDialog by remember { mutableStateOf(false) }
+    var noteBusy by remember { mutableStateOf(false) }
+    var noteError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(campaign.id, tester.testerId) {
+        notes = withContext(Dispatchers.IO) { repo.campaignTesterNotes(campaign.id, tester.testerId) }.first
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
         Text(campaign.appName + "  ›  Tester  ›  Profil", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
@@ -362,6 +371,40 @@ private fun TesterDrilldown(
             "Devamsız gün: " + it.missedDays, "Katılım oranı: " + it.attendancePercent + "%",
             "İtibar puanı: " + it.reputationPoints
         ) } ?: listOf("Güvenilirlik verisi bulunamadı."))
+        TestInfoCard("GELİŞTİRİCİ NOTLARI", if (notes.isEmpty()) listOf("Bu tester için henüz not eklenmemiş.") else notes)
+        Button(onClick = { showNoteDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("＋ Not ekle") }
+    }
+    if (showNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!noteBusy) showNoteDialog = false },
+            title = { Text("Tester notu ekle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it.take(1000) },
+                        label = { Text("Yalnızca kampanya sahibinin görebileceği not") },
+                        minLines = 3
+                    )
+                    noteError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                }
+            },
+            confirmButton = {
+                Button(enabled = !noteBusy && noteText.trim().isNotEmpty(), onClick = {
+                    scope.launch {
+                        noteBusy = true
+                        noteError = withContext(Dispatchers.IO) { repo.addCampaignTesterNote(campaign.id, tester.testerId, noteText) }
+                        if (noteError == null) {
+                            notes = withContext(Dispatchers.IO) { repo.campaignTesterNotes(campaign.id, tester.testerId) }.first
+                            noteText = ""
+                            showNoteDialog = false
+                        }
+                        noteBusy = false
+                    }
+                }) { Text(if (noteBusy) "Kaydediliyor…" else "Kaydet") }
+            },
+            dismissButton = { TextButton(enabled = !noteBusy, onClick = { showNoteDialog = false }) { Text("Vazgeç") } }
+        )
     }
 }
 
