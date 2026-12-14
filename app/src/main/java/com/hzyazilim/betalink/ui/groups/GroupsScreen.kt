@@ -251,42 +251,73 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
             onDismissRequest = { selectedGroup = null },
             title = { Text("${group.name} · Üyeler") },
             text = {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (members.isEmpty()) item { Text("Henüz üye isteği yok.") }
-                    items(members, key = { it.id }) { member ->
-                        Column {
-                            Text(member.displayName.ifBlank { "Betalink kullanıcısı" }, style = MaterialTheme.typography.titleSmall)
-                            Text("Hesap Gmail\u0027i: " + member.accountEmail.ifBlank { "Kullanıcı paylaşmamış" }, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-                            Text(if (member.sharesPlayTestEmail && member.playTestEmail.isNotBlank()) "Play test e-postası: ${member.playTestEmail}" else member.email.ifBlank { "Ayrıca paylaşılmış iletişim e-postası yok" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                            Text("Durum: " + when(member.status) { "approved" -> "Onaylandı"; "pending" -> "Onay bekliyor"; "removed" -> "Gruptan ayrıldı / çıkarıldı"; else -> "Bilinmeyen durum" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                            if (member.status == "approved") {
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        val error = withContext(Dispatchers.IO) { repository.removeGroupMember(group.id, member.id) }
-                                        message = error ?: "Üye çıkarıldı; bekleyen ilk tester kontenjana alındı."
-                                        if (error == null) {
-                                            members = withContext(Dispatchers.IO) { repository.groupMembers(group.id) }.first
-                                            refresh++
-                                        }
-                                    }
-                                }) { Text("Üyeyi çıkar", color = MaterialTheme.colorScheme.error) }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("GRUP ÜYELERİ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                Text("${members.count { it.status == "approved" }} onaylı · ${members.count { it.status == "pending" }} bekleyen", style = MaterialTheme.typography.titleSmall)
+                                Text("Üyelerin günlük test katılımı, kendi hesaplarından yaptıkları bildirimlerle takip edilir.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                             }
-                            if (member.status == "pending") {
-                                Row {
+                        }
+                    }
+                    if (members.isEmpty()) item {
+                        Text("Henüz üye isteği yok.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                    }
+                    items(members, key = { it.id }) { member ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Text(member.displayName.ifBlank { "Betalink kullanıcısı" }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                    Text(
+                                        when (member.status) { "approved" -> "ONAYLI"; "pending" -> "BEKLİYOR"; "removed" -> "AYRILDI"; else -> "BİLİNMİYOR" },
+                                        color = when (member.status) { "approved" -> MaterialTheme.colorScheme.primary; "pending" -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.onSurfaceVariant },
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Text("Hesap Gmail'i", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                Text(member.accountEmail.ifBlank { "Kullanıcı paylaşmamış" }, fontSize = 12.sp)
+                                Text("Play test e-postası", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                Text(
+                                    if (member.sharesPlayTestEmail && member.playTestEmail.isNotBlank()) member.playTestEmail
+                                    else member.email.ifBlank { "Ayrıca paylaşılmış iletişim e-postası yok" },
+                                    fontSize = 12.sp
+                                )
+                                if (member.status == "approved") {
                                     TextButton(onClick = {
                                         scope.launch {
-                                            val error = withContext(Dispatchers.IO) { repository.reviewGroupMember(member.id, true) }
-                                            message = error ?: "Üyelik onaylandı."
-                                            if (error == null) members = withContext(Dispatchers.IO) { repository.groupMembers(group.id) }.first
+                                            val error = withContext(Dispatchers.IO) { repository.removeGroupMember(group.id, member.id) }
+                                            message = error ?: "Üye çıkarıldı; bekleyen ilk tester kontenjana alındı."
+                                            if (error == null) {
+                                                members = withContext(Dispatchers.IO) { repository.groupMembers(group.id) }.first
+                                                refresh++
+                                            }
                                         }
-                                    }) { Text("Onayla") }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            val error = withContext(Dispatchers.IO) { repository.reviewGroupMember(member.id, false) }
-                                            message = error ?: "İstek reddedildi."
-                                            if (error == null) members = withContext(Dispatchers.IO) { repository.groupMembers(group.id) }.first
-                                        }
-                                    }) { Text("Reddet") }
+                                    }) { Text("Üyeyi gruptan çıkar", color = MaterialTheme.colorScheme.error) }
+                                }
+                                if (member.status == "pending") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val error = withContext(Dispatchers.IO) { repository.reviewGroupMember(member.id, true) }
+                                                message = error ?: "Üyelik onaylandı."
+                                                if (error == null) members = withContext(Dispatchers.IO) { repository.groupMembers(group.id) }.first
+                                            }
+                                        }) { Text("Onayla") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val error = withContext(Dispatchers.IO) { repository.reviewGroupMember(member.id, false) }
+                                                message = error ?: "İstek reddedildi."
+                                                if (error == null) members = withContext(Dispatchers.IO) { repository.groupMembers(group.id) }.first
+                                            }
+                                        }) { Text("Reddet", color = MaterialTheme.colorScheme.error) }
+                                    }
                                 }
                             }
                         }
@@ -370,21 +401,42 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                         val todayUtc = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                             .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
                         val checkedToday = todayUtc in groupCheckins
-                        if (snapshot.status == "running") {
-                            Text(if (checkedToday) "Bugünkü test bildirimin tamamlandı." else "Bugün uygulamayı test ettiğini bildir.")
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) { repository.checkInGroupToday(group.id) }
-                                        message = result.second ?: if (result.first == true) "Bugünkü grup testi bildirimin kaydedildi." else "Bugünkü bildirimin zaten kayıtlı."
-                                        if (result.second == null) {
-                                            groupCheckins = withContext(Dispatchers.IO) { repository.groupCheckinDates(group.id) }.first
-                                        }
-                                    }
-                                },
-                                enabled = !checkedToday,
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                            ) { Text(if (checkedToday) "Bugün bildirildi ✓" else "Bugünkü testi tamamladım") }
+                        if (snapshot.status == "running" && !group.isCreator) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (checkedToday) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer
+                                )
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(
+                                        if (checkedToday) "GÜNLÜK TEST KATILIMIN KAYDEDİLDİ" else "BUGÜNKÜ TEST KATILIMI",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        if (checkedToday) "Bugünkü katılım bildirimin alındı. Yarın tekrar bildirim yapabilirsin."
+                                        else "Google Play'de bugünkü testini yaptıktan sonra buraya dönüp katılımını bildir.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                val result = withContext(Dispatchers.IO) { repository.checkInGroupToday(group.id) }
+                                                message = result.second ?: if (result.first == true) "Bugünkü grup testi bildirimin kaydedildi." else "Bugünkü bildirimin zaten kayıtlı."
+                                                if (result.second == null) {
+                                                    groupCheckins = withContext(Dispatchers.IO) { repository.groupCheckinDates(group.id) }.first
+                                                    val refreshed = withContext(Dispatchers.IO) { repository.groupSnapshot(group.id) }
+                                                    groupSnapshot = refreshed.first
+                                                }
+                                            }
+                                        },
+                                        enabled = !checkedToday,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (checkedToday) "Bugün bildirildi ✓" else "Bugünkü testi tamamladım") }
+                                }
+                            }
                             if (groupCheckins.isNotEmpty()) {
                                 Text("Son bildirimlerin: " + groupCheckins.sortedDescending().take(7).joinToString(" · "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
