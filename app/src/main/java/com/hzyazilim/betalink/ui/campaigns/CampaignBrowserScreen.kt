@@ -740,8 +740,7 @@ private fun CreateCampaignDialog(
 
 @Composable
 fun MyTestsHub() {
-    // Başlık ve içerik aynı kaydırılabilir listede; üstte ikinci bir sabit başlık alanı yok.
-    DeveloperCampaignsScreen()
+    TestlerimRedesignScreen()
 }
 
 private data class MyGroupProgress(
