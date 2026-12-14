@@ -1,6 +1,6 @@
--- Return real campaign tester names to the campaign owner without depending on
--- direct profiles table SELECT privileges. No user-supplied or demo rows are created.
-create or replace function public.betalink_campaign_members_with_profiles(p_campaign_id uuid)
+-- Owner-scoped lookup of real campaign tester names.
+-- The privileged implementation stays in the non-exposed private schema.
+create or replace function private.betalink_campaign_members_with_profiles(p_campaign_id uuid)
 returns table (
   id uuid,
   tester_id uuid,
@@ -39,6 +39,25 @@ begin
   where cm.campaign_id = p_campaign_id
   order by cm.joined_at asc;
 end;
+$function$;
+
+revoke all on function private.betalink_campaign_members_with_profiles(uuid) from public, anon, authenticated;
+grant execute on function private.betalink_campaign_members_with_profiles(uuid) to authenticated;
+
+create or replace function public.betalink_campaign_members_with_profiles(p_campaign_id uuid)
+returns table (
+  id uuid,
+  tester_id uuid,
+  status text,
+  joined_at timestamptz,
+  display_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $function$
+  select * from private.betalink_campaign_members_with_profiles(p_campaign_id);
 $function$;
 
 revoke all on function public.betalink_campaign_members_with_profiles(uuid) from public, anon;
