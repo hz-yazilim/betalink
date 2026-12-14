@@ -231,6 +231,7 @@ fun BetalinkApp(
     var termsAccepted by remember(currentUser.id) { mutableStateOf<Boolean?>(null) }
     var termsError by remember { mutableStateOf<String?>(null) }
     var termsAccepting by remember { mutableStateOf(false) }
+    var dailyLoginMessage by remember(currentUser.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val termsRepository = remember(context) { CampaignRepository(context) }
 
@@ -245,6 +246,16 @@ fun BetalinkApp(
         }
         termsAccepted = result.first ?: false
         termsError = result.second
+    }
+
+    LaunchedEffect(currentUser.id, termsAccepted) {
+        if (termsAccepted == true) {
+            val reward = withContext(Dispatchers.IO) { termsRepository.claimDailyLoginReward() }
+            dailyLoginMessage = reward.first?.let {
+                if (it.claimed) "Günlük giriş ödülün: +${it.amount} BP. Güzel bir gün dileriz!"
+                else "Bugünkü günlük giriş ödülünü zaten aldın. Yarın tekrar bekliyoruz!"
+            } ?: reward.second
+        }
     }
 
     val activity = context as? ComponentActivity
@@ -312,7 +323,8 @@ fun BetalinkApp(
                                 onMyTests = { selectedTab = 4 },
                                 onProfile = { selectedTab = 5 },
                                 onNotifications = { showNotifications = true },
-                                onHowItWorks = { showHowItWorks = true }
+                                onHowItWorks = { showHowItWorks = true },
+                                dailyLoginMessage = dailyLoginMessage
                             )
                             1 -> BuildTestBulScreen()
                             2 -> BuildSimplePageScreen(
@@ -485,7 +497,8 @@ private fun HomeScreen(
     onMyTests: () -> Unit,
     onProfile: () -> Unit,
     onNotifications: () -> Unit,
-    onHowItWorks: () -> Unit
+    onHowItWorks: () -> Unit,
+    dailyLoginMessage: String?
 ) {
     val context = LocalContext.current
     val repository = remember(context) { CampaignRepository(context) }
@@ -495,14 +508,8 @@ private fun HomeScreen(
     var dailySummaryMessage by remember { mutableStateOf<String?>(null) }
     var dashboardRefresh by remember { mutableIntStateOf(0) }
     var whatsappGroupUrl by remember { mutableStateOf<String?>(null) }
-    var dailyLoginMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        val reward = withContext(Dispatchers.IO) { repository.claimDailyLoginReward() }
-        dailyLoginMessage = reward.first?.let {
-            if (it.claimed) "Günlük giriş ödülün: +${it.amount} BP. Güzel bir gün dileriz!"
-            else "Bugünkü günlük giriş ödülünü zaten aldın. Yarın tekrar bekliyoruz!"
-        } ?: reward.second
         val result = withContext(Dispatchers.IO) { repository.walletSnapshot() }
         wallet = result.first
         walletMessage = result.second
