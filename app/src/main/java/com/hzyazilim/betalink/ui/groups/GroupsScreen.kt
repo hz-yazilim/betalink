@@ -344,6 +344,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                                             Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                                                 Text(member.displayName, style = MaterialTheme.typography.labelLarge)
                                                 val state = when {
+                                                    member.status == "removed" -> "Gruptan ayrıldı / çıkarıldı"
                                                     member.status == "pending" -> "Yedek sırada"
                                                     snapshot.status == "completed" && member.completionConfirmed -> "Test bitirme onayı verdi"
                                                     snapshot.status == "completed" -> "Bitirme onayı bekleniyor"
