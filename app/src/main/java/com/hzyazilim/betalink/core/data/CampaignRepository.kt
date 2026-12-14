@@ -122,7 +122,8 @@ class CampaignRepository(context: Context) {
             "GET", token
         )
         if (status !in 200..299) return emptyList<Campaign>() to message(body)
-        val campaignStats = campaignMemberStats(token).first
+        val campaignStatsResult = campaignMemberStats(token)
+        val campaignStats = campaignStatsResult.first
         val array = JSONArray(body)
         return (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
@@ -134,7 +135,7 @@ class CampaignRepository(context: Context) {
                 participantCount = campaignStats[j.getString("id")]?.first ?: 0,
                 applicationCount = campaignStats[j.getString("id")]?.second ?: 0
             )
-        }.filter { it.minimumAndroid == null || it.minimumAndroid <= (Build.VERSION.RELEASE.substringBefore(".").toIntOrNull() ?: Build.VERSION.SDK_INT) } to null
+        }.filter { it.minimumAndroid == null || it.minimumAndroid <= (Build.VERSION.RELEASE.substringBefore(".").toIntOrNull() ?: Build.VERSION.SDK_INT) } to campaignStatsResult.second
     }
 
     private fun campaignMemberStats(token: String): Pair<Map<String, Pair<Int, Int>>, String?> {
@@ -1267,7 +1268,8 @@ class CampaignRepository(context: Context) {
         )
         if (status !in 200..299) return emptyList<Campaign>() to message(body)
         val array = JSONArray(body)
-        val stats = campaignMemberStats(token).first
+        val statsResult = campaignMemberStats(token)
+        val stats = statsResult.first
         val result = mutableListOf<Campaign>()
         for (i in 0 until array.length()) {
             val campaign = array.getJSONObject(i).optJSONObject("campaigns") ?: continue
@@ -1282,7 +1284,7 @@ class CampaignRepository(context: Context) {
                 stats[campaign.getString("id")]?.second ?: 0
             )
         }
-        return result to null
+        return result to statsResult.second
     }
 
     fun listPeople(offset: Int = 0): Pair<List<DirectoryPerson>, String?> {
