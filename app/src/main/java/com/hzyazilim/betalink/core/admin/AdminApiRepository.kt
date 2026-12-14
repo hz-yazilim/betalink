@@ -21,6 +21,7 @@ data class AdminSupportTicket(val id: String, val userId: String, val userEmail:
 
 data class AdminUser(val id: String, val displayName: String, val email: String)
 data class AdminGroup(val id: String, val name: String, val description: String, val status: String)
+data class AdminCampaign(val id: String, val name: String, val status: String, val ownerName: String)
 
 data class AdminDashboard(
     val users: Int,
@@ -31,6 +32,7 @@ data class AdminDashboard(
     val supportTickets: List<AdminSupportTicket>,
     val usersList: List<AdminUser>,
     val groupsList: List<AdminGroup>,
+    val campaignsList: List<AdminCampaign>,
     val whatsappGroupUrl: String
 )
 
@@ -53,6 +55,7 @@ class AdminApiRepository(context: Context) {
         val supportArray = json.optJSONArray("supportTickets") ?: JSONArray()
         val usersArray = json.optJSONArray("usersList") ?: JSONArray()
         val groupsArray = json.optJSONArray("groupsList") ?: JSONArray()
+        val campaignsArray = json.optJSONArray("campaignsList") ?: JSONArray()
         val support = (0 until supportArray.length()).map { i ->
             val row = supportArray.getJSONObject(i)
             AdminSupportTicket(row.getString("id"), row.getString("user_id"), row.optString("user_email"), row.optString("subject"), row.optString("message"), row.optString("status"), row.optString("ticket_type", "support"))
@@ -68,9 +71,10 @@ class AdminApiRepository(context: Context) {
         }
         val usersList = (0 until usersArray.length()).map { i -> usersArray.getJSONObject(i).let { AdminUser(it.getString("user_id"), it.optString("display_name"), it.optString("email")) } }
         val groupsList = (0 until groupsArray.length()).map { i -> groupsArray.getJSONObject(i).let { AdminGroup(it.getString("id"), it.optString("name"), it.optString("description"), it.optString("tracking_status")) } }
+        val campaignsList = (0 until campaignsArray.length()).map { i -> campaignsArray.getJSONObject(i).let { AdminCampaign(it.getString("id"), it.optString("app_name"), it.optString("status"), it.optString("owner_name")) } }
         return AdminDashboard(
             stats.optInt("users"), stats.optInt("campaigns"), stats.optInt("reports"),
-            stats.optInt("groups"), reports, support, usersList, groupsList,
+            stats.optInt("groups"), reports, support, usersList, groupsList, campaignsList,
             json.optString("whatsappGroupUrl")
         ) to null
     }
@@ -96,6 +100,19 @@ class AdminApiRepository(context: Context) {
         val token = sessions.read()?.first ?: return "Oturum bulunamadı."
         val (code, body) = call("POST", token, JSONObject().put("action", "create_group").put("name", name).put("description", description))
         return if (code in 200..299) null else error(body)
+    }
+
+    fun deleteCampaign(campaignId: String): String? {
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val (code, body) = call("POST", token, JSONObject().put("action", "delete_campaign").put("campaign_id", campaignId))
+        return if (code in 200..299) null else error(body)
+    }
+
+    fun deleteAllUsers(): Pair<Int?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (code, body) = call("POST", token, JSONObject().put("action", "delete_all_users"))
+        if (code !in 200..299) return null to error(body)
+        return runCatching { JSONObject(body).optInt("deleted_count") }.getOrDefault(0) to null
     }
 
     fun deleteGroup(groupId: String): String? {
