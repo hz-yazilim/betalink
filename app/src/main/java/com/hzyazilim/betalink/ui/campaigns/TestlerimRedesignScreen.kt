@@ -322,7 +322,6 @@ private fun CampaignSectionDrilldown(
                             if(section == "Başvuruları Yönet") {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { onApplicantAction(person, "accepted") }, modifier = Modifier.weight(1f)) { Text("Onayla") }
-                                    TextButton(onClick = { onApplicantAction(person, "waitlisted") }, modifier = Modifier.weight(1f)) { Text("Yedek") }
                                     TextButton(onClick = { onApplicantAction(person, "rejected") }, modifier = Modifier.weight(1f)) { Text("Reddet") }
                                 }
                             } else {
