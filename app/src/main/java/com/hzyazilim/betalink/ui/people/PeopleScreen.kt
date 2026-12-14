@@ -454,6 +454,8 @@ fun PeopleScreen(inviteToken: String? = null) {
                         joiningSharedGroup = false
                         if (error == null) {
                             sharedGroupPreview = null
+                            context.getSharedPreferences("betalink_preferences", android.content.Context.MODE_PRIVATE)
+                                .edit().remove("pending_group_invite").apply()
                             refresh++
                         }
                     }
