@@ -106,9 +106,9 @@ fun CampaignBrowserScreen(myTests: Boolean) {
             singleLine = true
         )
         if (myTests) {
-            Text("Kampanya oluşturma ücreti 50 BP · Bakiyen 50 BP veya üzerindeyse oluşturabilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text("Test oluşturma ücreti 50 BP · Bakiyen 50 BP veya üzerindeyse oluşturabilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text("＋ Kampanya oluştur · 50 BP")
+                Text("＋ Test oluştur · 50 BP")
             }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
@@ -151,6 +151,7 @@ fun CampaignBrowserScreen(myTests: Boolean) {
                 rankedCampaigns.forEach { campaign ->
                     CampaignCard(
                         campaign = campaign,
+                        participantCount = campaign.participantCount,
                         recommended = !myTests && campaign.membershipStatus == null && (
                             (preferredCategory != null && campaign.category.equals(preferredCategory, true)) ||
                             campaign.minimumAndroid == deviceAndroid
@@ -207,10 +208,11 @@ fun CampaignBrowserScreen(myTests: Boolean) {
 }
 
 @Composable
-private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myTests: Boolean, refreshKey: Int, recommended: Boolean = false, onApply: () -> Unit, onConfirmOptIn: () -> Unit, onCheckIn: () -> Unit, onOpenTasks: () -> Unit) {
+private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myTests: Boolean, refreshKey: Int, participantCount: Int = campaign.participantCount, recommended: Boolean = false, onApply: () -> Unit, onConfirmOptIn: () -> Unit, onCheckIn: () -> Unit, onOpenTasks: () -> Unit) {
     var tracking by remember(campaign.id) { mutableStateOf<CampaignTracking?>(null) }
     var checkinDates by remember(campaign.id) { mutableStateOf<Set<String>>(emptySet()) }
     var shareAccountEmail by remember(campaign.id) { mutableStateOf(false) }
+    var showPublicDetails by remember(campaign.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(campaign.id, refreshKey, myTests) {
         if (myTests && campaign.membershipStatus != null) {
@@ -243,7 +245,10 @@ private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myT
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 10.sp
             )
-            Text(campaign.appName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 7.dp))
+            TextButton(onClick = { showPublicDetails = true }, modifier = Modifier.padding(top = 2.dp)) {
+                Text(campaign.appName, style = MaterialTheme.typography.titleLarge)
+            }
+            Text("Teste katılan / başvuran: $participantCount kişi", color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             if (campaign.description.isNotBlank()) {
                 Text(campaign.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
@@ -328,6 +333,22 @@ private fun CampaignCard(campaign: Campaign, repository: CampaignRepository, myT
                 }
             }
         }
+    }
+    if (showPublicDetails) {
+        AlertDialog(
+            onDismissRequest = { showPublicDetails = false },
+            title = { Text(campaign.appName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Teste katılan / başvuran: $participantCount kişi", color = MaterialTheme.colorScheme.secondary)
+                    Text(if (campaign.description.isNotBlank()) campaign.description else "Geliştirici henüz uygulama açıklaması eklememiş.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Hedef tester: ${campaign.targetTesters}")
+                    Text("Kategori: ${campaign.category}")
+                    Text(campaign.minimumAndroid?.let { "Minimum Android $it" } ?: "Android sürüm kısıtlaması yok")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPublicDetails = false }) { Text("Kapat") } }
+        )
     }
 }
 
@@ -1249,7 +1270,7 @@ private fun DeveloperCampaignsScreen() {
                 Text("Analizleri ve kampanyaları yenile")
             }
             Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("＋ Kampanya oluştur · 50 BP")
+                Text("＋ Test oluştur · 50 BP")
             }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             if (loading) {
