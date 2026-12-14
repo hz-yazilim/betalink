@@ -48,7 +48,7 @@ Deno.serve(async (req: Request) => {
   });
 
   if (req.method === "GET") {
-    const [users, campaigns, reports, groups, pending, support, userRows, groupRows, communitySettings] = await Promise.all([
+    const [users, campaigns, reports, groups, pending, support, userRows, groupRows, campaignRows, communitySettings] = await Promise.all([
       admin.from("profiles").select("user_id", { count: "exact", head: true }),
       admin.from("campaigns").select("id", { count: "exact", head: true }),
       admin.from("reports").select("id", { count: "exact", head: true }),
@@ -57,9 +57,10 @@ Deno.serve(async (req: Request) => {
       admin.from("support_tickets").select("id,user_id,subject,message,status,ticket_type,created_at").in("status", ["open","in_progress"]).order("created_at", { ascending: false }).limit(50),
       admin.from("profiles").select("user_id,display_name").order("created_at", { ascending: false }).limit(1000),
       admin.from("tester_groups").select("id,name,description,created_by,tracking_status,created_at").order("created_at", { ascending: false }).limit(200),
+      admin.from("campaigns").select("id,app_name,status,developer_id,profiles(display_name)").order("created_at", { ascending: false }).limit(500),
       admin.from("betalink_app_settings").select("setting_value").eq("setting_key", "whatsapp_group_url").maybeSingle(),
     ]);
-    if (pending.error || support.error || userRows.error || groupRows.error || communitySettings.error) return Response.json({ error: "Could not load admin data" }, { status: 500, headers: cors });
+    if (pending.error || support.error || userRows.error || groupRows.error || campaignRows.error || communitySettings.error) return Response.json({ error: "Could not load admin data" }, { status: 500, headers: cors });
 
     // Auth emails are private account data: fetch them only inside this owner-verified
     // service-role function. Never expose them through the public profiles table.
@@ -100,6 +101,10 @@ Deno.serve(async (req: Request) => {
       supportTickets,
       usersList,
       groupsList: groupRows.data ?? [],
+      campaignsList: (campaignRows.data ?? []).map((row: any) => ({
+        id: row.id, app_name: row.app_name, status: row.status,
+        owner_name: row.profiles?.display_name ?? "",
+      })),
       whatsappGroupUrl: communitySettings.data?.setting_value ?? "",
     }, { headers: cors });
   }
@@ -130,6 +135,39 @@ Deno.serve(async (req: Request) => {
       target_id: "whatsapp_group_url", metadata: { enabled: groupUrl.length > 0 },
     });
     return Response.json({ success: true, enabled: groupUrl.length > 0 }, { headers: cors });
+  }
+
+  if (action === "delete_all_users") {
+    // Keep the verified owner account; delete every other Auth account.
+    const targets: Array<{ id: string; email: string }> = [];
+    for (let page = 1; page <= 100; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) return Response.json({ error: "Kullanıcı listesi alınamadı; hiçbir hesap silinmedi." }, { status: 500, headers: cors });
+      for (const target of data.users) {
+        const email = (target.email ?? "").trim().toLowerCase();
+        if (target.id !== userData.user.id && email !== "hz.yazilimm@gmail.com") {
+          targets.push({ id: target.id, email });
+        }
+      }
+      if (data.users.length < 1000) break;
+    }
+    const { error: auditError } = await admin.from("admin_audit_logs").insert({
+      actor_id: userData.user.id, action: "delete_all_users", target_type: "platform",
+      target_id: "all_non_admin_users", metadata: { requested_count: targets.length },
+    });
+    if (auditError) return Response.json({ error: "Toplu silme işlemi kayıt altına alınamadı; hiçbir hesap silinmedi." }, { status: 500, headers: cors });
+    let deletedCount = 0;
+    for (const target of targets) {
+      const { error } = await admin.auth.admin.deleteUser(target.id);
+      if (error) {
+        return Response.json({
+          error: "Toplu silme kısmen tamamlandı. Silinen hesap: " + deletedCount + ". Kalan hesaplar için işlemi tekrar çalıştır.",
+          deleted_count: deletedCount,
+        }, { status: 409, headers: cors });
+      }
+      deletedCount++;
+    }
+    return Response.json({ success: true, deleted_count: deletedCount, admin_preserved: true }, { headers: cors });
   }
 
   if (action === "delete_user") {
@@ -201,6 +239,22 @@ Deno.serve(async (req: Request) => {
     await admin.from("group_members").upsert({ group_id: group.id, user_id: userData.user.id, member_role: "leader", status: "approved" }, { onConflict: "group_id,user_id" });
     await admin.from("admin_audit_logs").insert({ actor_id: userData.user.id, action: "create_group", target_type: "group", target_id: group.id, metadata: { name } });
     return Response.json({ success: true, group_id: group.id }, { headers: cors });
+  }
+
+  if (action === "delete_campaign") {
+    const campaignId = String(payload.campaign_id ?? "").trim();
+    if (!campaignId) return Response.json({ error: "Campaign id required" }, { status: 400, headers: cors });
+    const { data: campaign, error: lookupError } = await admin.from("campaigns")
+      .select("id,app_name").eq("id", campaignId).maybeSingle();
+    if (lookupError || !campaign) return Response.json({ error: "Kampanya bulunamadı." }, { status: 404, headers: cors });
+    const { error: auditError } = await admin.from("admin_audit_logs").insert({
+      actor_id: userData.user.id, action: "delete_campaign", target_type: "campaign",
+      target_id: campaignId, metadata: { app_name: campaign.app_name },
+    });
+    if (auditError) return Response.json({ error: "Silme işlemi kayıt altına alınamadı; kampanya silinmedi." }, { status: 500, headers: cors });
+    const { error } = await admin.from("campaigns").delete().eq("id", campaignId);
+    if (error) return Response.json({ error: "Kampanya silinemedi: " + error.message }, { status: 500, headers: cors });
+    return Response.json({ success: true }, { headers: cors });
   }
 
   if (action === "delete_group") {
