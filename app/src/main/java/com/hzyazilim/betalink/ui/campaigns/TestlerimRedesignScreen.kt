@@ -2,6 +2,7 @@ package com.hzyazilim.betalink.ui.campaigns
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,14 +76,13 @@ fun TestlerimRedesignScreen() {
 
     if (campaign == null) {
         LazyColumn(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp),
+            Modifier.fillMaxSize().background(Color(0xFF0B0B14)).padding(horizontal = 18.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text("Testlerim", style = MaterialTheme.typography.headlineMedium)
                 Card(Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF23263A))) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("GELİŞTİRİCİ ANALİZLERİ", color = MaterialTheme.colorScheme.secondary, fontSize = 10.sp)
                         val a = analytics
@@ -118,7 +119,7 @@ fun TestlerimRedesignScreen() {
                     }
                 }
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D2E))) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -221,7 +222,7 @@ private fun CampaignOverviewDrilldown(
         Triple("Test Raporu", report?.totalCheckins ?: 0, "Kampanya performans özeti."),
         Triple("Kullanıcılar / Testerler", active, "Kabul edilen ve aktif testerlar.")
     )
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0B14)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
         Text(campaign.appName + "  ›  Genel bakış", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         Text(campaign.appName, style = MaterialTheme.typography.headlineSmall)
