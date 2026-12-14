@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +16,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -88,6 +95,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -486,11 +494,20 @@ private fun HomeScreen(
     var dailySummary by remember { mutableStateOf<DailyDashboardSummary?>(null) }
     var dailySummaryMessage by remember { mutableStateOf<String?>(null) }
     var dashboardRefresh by remember { mutableIntStateOf(0) }
+    var whatsappGroupUrl by remember { mutableStateOf<String?>(null) }
+    var dailyLoginMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
+        val reward = withContext(Dispatchers.IO) { repository.claimDailyLoginReward() }
+        dailyLoginMessage = reward.first?.let {
+            if (it.claimed) "Günlük giriş ödülün: +${it.amount} BP. Güzel bir gün dileriz!"
+            else "Bugünkü günlük giriş ödülünü zaten aldın. Yarın tekrar bekliyoruz!"
+        } ?: reward.second
         val result = withContext(Dispatchers.IO) { repository.walletSnapshot() }
         wallet = result.first
         walletMessage = result.second
+        val settings = withContext(Dispatchers.IO) { repository.publicCommunitySettings() }
+        whatsappGroupUrl = settings.first
     }
     LaunchedEffect(dashboardRefresh) {
         val result = withContext(Dispatchers.IO) { repository.dailyDashboardSummary() }
@@ -534,6 +551,27 @@ private fun HomeScreen(
             color = Color(0xFF9AA3B8),
             lineHeight = 22.sp
         )
+
+        Text(
+            text = "Her gün küçük bir adım, geliştiriciler için daha büyük bir ilerleme. Betalink'te birbirine destek ol, testleri aksatma ve birlikte büyüyen topluluğun parçası ol.",
+            fontSize = 13.sp,
+            color = Color(0xFFD8D9F5),
+            lineHeight = 20.sp
+        )
+        dailyLoginMessage?.let { message ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF2EE6A8).copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, Color(0xFF2EE6A8).copy(alpha = 0.35f))
+            ) {
+                Text(message, color = Color(0xFF6FFFCB), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
+            }
+        }
+        if (!whatsappGroupUrl.isNullOrBlank()) {
+            WhatsAppCommunityCard(url = whatsappGroupUrl.orEmpty(), onOpen = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(whatsappGroupUrl))) }
+            })
+        }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -630,6 +668,55 @@ private fun HomeScreen(
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(14.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppCommunityCard(url: String, onOpen: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "community-frame")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(animation = tween(4200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "community-shimmer"
+    )
+    val frame = Brush.linearGradient(
+        colors = listOf(Color(0xFFFFD76A), Color(0xFF8B5CF6), Color(0xFF050509), Color(0xFFFFD76A), Color(0xFF8B5CF6)),
+        start = Offset(shift, 0f),
+        end = Offset(shift + 620f, 620f)
+    )
+    Box(modifier = Modifier.fillMaxWidth().border(2.5.dp, frame, RoundedCornerShape(24.dp)).padding(2.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(21.dp),
+            color = Color(0xFF090910),
+            border = BorderStroke(1.dp, Color(0xFFFFD76A).copy(alpha = 0.22f))
+        ) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("✦  BETALINK TOPLULUK  ✦", color = Color(0xFFFFD76A), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.7.sp)
+                Text("Birlikte daha güçlüyüz.", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                Text("Duyurulara katıl, tester arkadaşlarınla iletişimde kal ve test süreçlerini kaçırma.", color = Color(0xFFC7C3D8), fontSize = 12.sp, lineHeight = 18.sp)
+                Button(onClick = onOpen, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD76A), contentColor = Color(0xFF17101F)), shape = RoundedCornerShape(14.dp)) {
+                    Text("WhatsApp grubuna katıl  ↗", fontWeight = FontWeight.ExtraBold)
+                }
+                Text("GRUP KURALLARI", color = Color(0xFFB89AFF), fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                val rules = listOf(
+                    "Yalnızca Betalink ve uygulama testleriyle ilgili paylaşımlar yap.",
+                    "Her gün duyuruları ve yoklama anketlerini takip et; katılımını dürüstçe bildir.",
+                    "Test görevlerini gerçekten tamamla; sahte katılım, yanıltıcı beyan ve spam yasaktır.",
+                    "Üyelere saygılı ol; hakaret, taciz, reklam ve izinsiz özel mesaj gönderme.",
+                    "Davet bağlantılarını, kişisel bilgileri ve grup içeriğini izinsiz paylaşma.",
+                    "Sorunları yöneticilere bildir; yönetici kararlarına ve grup düzenine uy."
+                )
+                rules.forEachIndexed { index, rule ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                        Text("${index + 1}.", color = Color(0xFFFFD76A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(rule, color = Color(0xFFE4E0EF), fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+                Text("Kurallara uymayan üyeler gruptan çıkarılabilir.", color = Color(0xFFFFD76A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
