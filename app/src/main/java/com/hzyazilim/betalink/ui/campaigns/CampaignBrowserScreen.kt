@@ -740,7 +740,22 @@ private fun CreateCampaignDialog(
 
 @Composable
 fun MyTestsHub() {
-    TestlerimRedesignScreen()
+    var selected by remember { mutableStateOf("Kampanyalarım") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.FilterChip(
+                selected = selected == "Kampanyalarım", onClick = { selected = "Kampanyalarım" },
+                label = { Text("Kampanyalarım") }
+            )
+            androidx.compose.material3.FilterChip(
+                selected = selected == "Grup testlerim", onClick = { selected = "Grup testlerim" },
+                label = { Text("Grup testlerim") }
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (selected == "Kampanyalarım") TestlerimRedesignScreen() else MyGroupTestsScreen()
+        }
+    }
 }
 
 private data class MyGroupProgress(
@@ -751,7 +766,7 @@ private data class MyGroupProgress(
 )
 
 @Composable
-private fun MyGroupTestsScreen() {
+fun MyGroupTestsScreen() {
     val context = LocalContext.current
     val repository = remember(context) { CampaignRepository(context) }
     val scope = rememberCoroutineScope()
