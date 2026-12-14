@@ -283,7 +283,7 @@ private fun CampaignSectionDrilldown(
                                     Text(person.displayName.trim().take(1).ifBlank { "?" }.uppercase(), Modifier.padding(horizontal = 13.dp, vertical = 9.dp))
                                 }
                                 Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                    Text(person.displayName.ifBlank { "Betalink kullanıcısı" }, style = MaterialTheme.typography.titleSmall)
+                                    Text(person.displayName.ifBlank { "—" }, style = MaterialTheme.typography.titleSmall)
                                     Text("Durum: " + person.status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                                 }
                             }
@@ -359,7 +359,7 @@ private fun TesterDrilldown(
         TextButton(onClick = onBack) { Text("‹ Geri") }
         Text(testDisplayCampaignName(campaign.appName) + "  ›  Tester  ›  Profil", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         Text(tester.displayName.ifBlank { "Tester profili" }, style = MaterialTheme.typography.headlineSmall)
-        TestInfoCard("PROFİL", listOf(tester.displayName.ifBlank { "Betalink kullanıcısı" }, "Durum: " + tester.status,
+        TestInfoCard("PROFİL", listOf(tester.displayName.ifBlank { "—" }, "Durum: " + tester.status,
             "Katılım kaydı: " + tester.joinedAt.substringBefore("T").ifBlank { "Tarih yok" },
             "Cihaz: " + tester.deviceModel.ifBlank { "Bilgi paylaşılmamış" },
             tester.accountEmail.ifBlank { "Hesap e-postası paylaşılmamış" }))
