@@ -1,5 +1,7 @@
 package com.hzyazilim.betalink.ui.groups
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +71,8 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
     var managementSnapshot by remember { mutableStateOf<GroupManagementSnapshot?>(null) }
     var managementError by remember { mutableStateOf<String?>(null) }
     var groupSearch by remember { mutableStateOf("") }
+    var sharingInviteLink by remember { mutableStateOf(false) }
+    var shareLinkMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refresh) {
         loading = true
@@ -188,6 +192,44 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                         }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Text("Arkadaşlarını bağlantıyla davet et", style = MaterialTheme.typography.titleSmall)
+                                Text("WhatsApp veya başka bir uygulamayla paylaş. BetaLink yüklüyse grup açılır; yüklü değilse Play Store açılır.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(
+                                    enabled = !sharingInviteLink,
+                                    onClick = {
+                                        scope.launch {
+                                            sharingInviteLink = true
+                                            shareLinkMessage = null
+                                            val result = withContext(Dispatchers.IO) { repository.createGroupShareLink(group.id) }
+                                            val token = result.first
+                                            if (token != null) {
+                                                val referrer = "betalink_group_invite=$token"
+                                                val playUrl = "https://play.google.com/store/apps/details?id=com.hzyazilim.betalink&referrer=${Uri.encode(referrer)}"
+                                                val deepLink = "intent://group-invite/$token#Intent;scheme=betalink;package=com.hzyazilim.betalink;S.browser_fallback_url=${Uri.encode(playUrl)};end"
+                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, "${group.name} tester grubuna BetaLink üzerinden katıl:\n$deepLink")
+                                                }
+                                                context.startActivity(Intent.createChooser(shareIntent, "Grup bağlantısını paylaş"))
+                                                shareLinkMessage = "Davet bağlantısı hazır. Bağlantıyı istediğin zaman iptal edebilirsin."
+                                            } else {
+                                                shareLinkMessage = result.second ?: "Davet bağlantısı oluşturulamadı."
+                                            }
+                                            sharingInviteLink = false
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (sharingInviteLink) "Bağlantı hazırlanıyor…" else "Grup bağlantısını paylaş") }
+                                TextButton(
+                                    enabled = !sharingInviteLink,
+                                    onClick = {
+                                        scope.launch {
+                                            val error = withContext(Dispatchers.IO) { repository.revokeGroupShareLink(group.id) }
+                                            shareLinkMessage = error ?: "Önceden paylaşılan grup bağlantısı iptal edildi."
+                                        }
+                                    }
+                                ) { Text("Paylaşılan bağlantıyı iptal et", color = MaterialTheme.colorScheme.error) }
+                                shareLinkMessage?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary) }
                                 Text("Toplumdan davet et", style = MaterialTheme.typography.titleSmall)
                                 Text("Betalink Toplum bölümünden bu gruba yeni testerlar davet et.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(
@@ -236,7 +278,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                         }
                     }
                     Text(
-                        "Grup davetleri Betalink içinde gönderilir. Alıcılar Toplum bölümündeki gelen grup davetlerinden kabul eder; harici paylaşım bağlantısı açılmaz.",
+                        "Paylaşılan bağlantı grup sahibinin kontrolündedir. İptal edildiğinde bağlantı üzerinden yeni üyelik yapılamaz.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
