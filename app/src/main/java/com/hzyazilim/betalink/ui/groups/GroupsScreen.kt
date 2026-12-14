@@ -401,7 +401,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                         val todayUtc = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                             .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
                         val checkedToday = todayUtc in groupCheckins
-                        if (snapshot.status == "running") {
+                        if (snapshot.status == "running" && !group.isCreator) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                                 colors = CardDefaults.cardColors(
@@ -441,7 +441,7 @@ fun GroupsScreen(onOpenCommunity: () -> Unit = {}) {
                                 Text("Son bildirimlerin: " + groupCheckins.sortedDescending().take(7).joinToString(" · "), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        if (snapshot.status == "completed" && !group.isCreator) {
+                        if (snapshot.status == "completed") {
                             if (completionConfirmed) {
                                 Text("Test sürecini bitirdim ✓ · Onayın kaydedildi.", color = MaterialTheme.colorScheme.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                             } else {
