@@ -83,6 +83,16 @@ fun PeopleScreen(inviteToken: String? = null) {
     var profileLoading by remember { mutableStateOf(false) }
     var profileError by remember { mutableStateOf<String?>(null) }
     var blockConfirmation by remember { mutableStateOf(false) }
+    var sharedGroupPreview by remember { mutableStateOf<com.hzyazilim.betalink.core.data.GroupSharePreview?>(null) }
+    var joiningSharedGroup by remember { mutableStateOf(false) }
+
+    LaunchedEffect(inviteToken) {
+        sharedGroupPreview = null
+        if (!inviteToken.isNullOrBlank()) {
+            val preview = withContext(Dispatchers.IO) { repository.groupSharePreview(inviteToken) }
+            sharedGroupPreview = preview.first
+        }
+    }
 
     LaunchedEffect(refresh, inviteToken) {
         loading = true
@@ -417,6 +427,41 @@ fun PeopleScreen(inviteToken: String? = null) {
                 }
             },
             confirmButton = { TextButton(onClick = { showGroupPicker = false }) { Text("Kapat") } }
+        )
+    }
+
+    sharedGroupPreview?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { if (!joiningSharedGroup) sharedGroupPreview = null },
+            title = { Text("${preview.name} grubuna davetlisin") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(preview.description.ifBlank { "Bu grup için henüz açıklama eklenmemiş." })
+                    Text(
+                        "${preview.approvedMembers} onaylı üye · ${preview.pendingMembers} bekleyen",
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Text(if (preview.isPrivate) "Özel grup · Bu bağlantı grup sahibinin davetidir." else "Tester grubuna katılabilirsin.")
+                    Text("Gruba katılım bedeli: 5 BP", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                Button(enabled = !joiningSharedGroup, onClick = {
+                    scope.launch {
+                        joiningSharedGroup = true
+                        val error = withContext(Dispatchers.IO) { repository.joinGroupByShareToken(inviteToken.orEmpty()) }
+                        message = error ?: "Gruba başarıyla katıldın."
+                        joiningSharedGroup = false
+                        if (error == null) {
+                            sharedGroupPreview = null
+                            refresh++
+                        }
+                    }
+                }) { Text(if (joiningSharedGroup) "Katılınıyor…" else "Gruba katıl · 5 BP") }
+            },
+            dismissButton = {
+                TextButton(enabled = !joiningSharedGroup, onClick = { sharedGroupPreview = null }) { Text("Daha sonra") }
+            }
         )
     }
 
