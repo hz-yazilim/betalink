@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import com.android.installreferrer.api.InstallReferrerClient
 import com.android.installreferrer.api.InstallReferrerStateListener
-import com.android.installreferrer.api.InstallReferrerResponse
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -172,7 +171,7 @@ class MainActivity : ComponentActivity() {
         client.startConnection(object : InstallReferrerStateListener {
             override fun onInstallReferrerSetupFinished(responseCode: Int) {
                 try {
-                    if (responseCode == InstallReferrerResponse.OK && groupInviteToken.isNullOrBlank()) {
+                    if (responseCode == InstallReferrerClient.InstallReferrerResponse.OK && groupInviteToken.isNullOrBlank()) {
                         val raw = runCatching { client.installReferrer.installReferrer }.getOrNull().orEmpty()
                         val token = runCatching {
                             Uri.parse("https://referrer.invalid/?$raw").getQueryParameter("betalink_group_invite")
