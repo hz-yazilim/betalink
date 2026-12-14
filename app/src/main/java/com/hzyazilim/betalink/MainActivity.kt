@@ -178,6 +178,8 @@ class MainActivity : ComponentActivity() {
                         }.getOrNull()
                         if (token?.matches(Regex("^[a-f0-9]{32}$")) == true) {
                             groupInviteToken = token
+                            getSharedPreferences("betalink_preferences", MODE_PRIVATE).edit()
+                                .putString("pending_group_invite", token).apply()
                         }
                     }
                 } finally {
@@ -196,13 +198,24 @@ class MainActivity : ComponentActivity() {
         if (data?.scheme == "betalink" && data.host == "auth-callback") {
             authCallbackUri = data.toString()
         }
-        groupInviteToken = data?.takeIf { it.scheme == "betalink" && it.host == "group-invite" }?.lastPathSegment
+        val incomingGroupToken = data?.takeIf { it.scheme == "betalink" && it.host == "group-invite" }?.lastPathSegment
+        if (incomingGroupToken?.matches(Regex("^[a-f0-9]{32}$")) == true) {
+            groupInviteToken = incomingGroupToken
+            getSharedPreferences("betalink_preferences", MODE_PRIVATE).edit()
+                .putString("pending_group_invite", incomingGroupToken).apply()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent?.data?.takeIf { it.scheme == "betalink" && it.host == "auth-callback" }?.let { authCallbackUri = it.toString() }
-        groupInviteToken = intent?.data?.takeIf { it.scheme == "betalink" && it.host == "group-invite" }?.lastPathSegment
+        val incomingGroupToken = intent?.data?.takeIf { it.scheme == "betalink" && it.host == "group-invite" }?.lastPathSegment
+        val invitePrefs = getSharedPreferences("betalink_preferences", MODE_PRIVATE)
+        groupInviteToken = incomingGroupToken?.takeIf { it.matches(Regex("^[a-f0-9]{32}$")) }
+            ?: invitePrefs.getString("pending_group_invite", null)
+        if (!incomingGroupToken.isNullOrBlank() && groupInviteToken == incomingGroupToken) {
+            invitePrefs.edit().putString("pending_group_invite", incomingGroupToken).apply()
+        }
         if (groupInviteToken.isNullOrBlank()) readGroupInviteInstallReferrer()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("betalink_updates", "Betalink bildirimleri", NotificationManager.IMPORTANCE_DEFAULT).apply {
