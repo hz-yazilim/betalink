@@ -123,7 +123,7 @@ fun TestlerimRedesignScreen() {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(item.appName, style = MaterialTheme.typography.titleLarge)
+                                Text(testDisplayCampaignName(item.appName), style = MaterialTheme.typography.titleLarge)
                                 Text("Durum: " + item.status + " · Hedef: " + item.targetTesters + " tester", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(active.toString() + "/" + item.targetTesters, color = MaterialTheme.colorScheme.secondary)
@@ -177,6 +177,8 @@ fun TestlerimRedesignScreen() {
     }
 }
 
+private fun testDisplayCampaignName(name: String): String = if (name.equals("BetaLink", ignoreCase = true)) "MetaLink" else name
+
 @Composable
 private fun TestMetricGrid(values: List<Pair<String, String>>) {
     values.chunked(2).forEach { row ->
@@ -224,8 +226,8 @@ private fun CampaignOverviewDrilldown(
     )
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B14)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
-        Text(campaign.appName + "  ›  Genel bakış", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
-        Text(campaign.appName, style = MaterialTheme.typography.headlineSmall)
+        Text(testDisplayCampaignName(campaign.appName) + "  ›  Genel bakış", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+        Text(testDisplayCampaignName(campaign.appName), style = MaterialTheme.typography.headlineSmall)
         if (loading) CircularProgressIndicator()
         tiles.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -264,7 +266,7 @@ private fun CampaignSectionDrilldown(
     }
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B14)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
-        Text(campaign.appName + "  ›  " + title, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+        Text(testDisplayCampaignName(campaign.appName) + "  ›  " + title, color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         Text(title, style = MaterialTheme.typography.headlineSmall)
         when(section) {
             "Başvuruları Yönet", "Kullanıcılar / Testerler", "Devamsızlık Kontrolü" -> {
@@ -355,7 +357,7 @@ private fun TesterDrilldown(
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TextButton(onClick = onBack) { Text("‹ Geri") }
-        Text(campaign.appName + "  ›  Tester  ›  Profil", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
+        Text(testDisplayCampaignName(campaign.appName) + "  ›  Tester  ›  Profil", color = MaterialTheme.colorScheme.secondary, fontSize = 11.sp)
         Text(tester.displayName.ifBlank { "Tester profili" }, style = MaterialTheme.typography.headlineSmall)
         TestInfoCard("PROFİL", listOf(tester.displayName.ifBlank { "Betalink kullanıcısı" }, "Durum: " + tester.status,
             "Katılım kaydı: " + tester.joinedAt.substringBefore("T").ifBlank { "Tarih yok" },
