@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.android.installreferrer.api.InstallReferrerClient
+import com.android.installreferrer.api.InstallReferrerStateListener
+import com.android.installreferrer.api.InstallReferrerResponse
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -164,6 +167,29 @@ class MainActivity : ComponentActivity() {
     private var authCallbackUri by mutableStateOf<String?>(null)
     private var groupInviteToken by mutableStateOf<String?>(null)
 
+    private fun readGroupInviteInstallReferrer() {
+        val client = InstallReferrerClient.newBuilder(this).build()
+        client.startConnection(object : InstallReferrerStateListener {
+            override fun onInstallReferrerSetupFinished(responseCode: Int) {
+                try {
+                    if (responseCode == InstallReferrerResponse.OK && groupInviteToken.isNullOrBlank()) {
+                        val raw = runCatching { client.installReferrer.installReferrer }.getOrNull().orEmpty()
+                        val token = runCatching {
+                            Uri.parse("https://referrer.invalid/?$raw").getQueryParameter("betalink_group_invite")
+                        }.getOrNull()
+                        if (token?.matches(Regex("^[a-f0-9]{32}$")) == true) {
+                            groupInviteToken = token
+                        }
+                    }
+                } finally {
+                    runCatching { client.endConnection() }
+                }
+            }
+
+            override fun onInstallReferrerServiceDisconnected() = Unit
+        })
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -178,6 +204,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         intent?.data?.takeIf { it.scheme == "betalink" && it.host == "auth-callback" }?.let { authCallbackUri = it.toString() }
         groupInviteToken = intent?.data?.takeIf { it.scheme == "betalink" && it.host == "group-invite" }?.lastPathSegment
+        if (groupInviteToken.isNullOrBlank()) readGroupInviteInstallReferrer()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel("betalink_updates", "Betalink bildirimleri", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Test davetleri, grup durumu ve görev bildirimleri"
