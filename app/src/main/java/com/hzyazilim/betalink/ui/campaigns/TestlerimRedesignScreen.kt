@@ -108,12 +108,12 @@ fun TestlerimRedesignScreen() {
                 }
                 TextButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Analizleri ve kampanyaları yenile") }
                 Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
-                    Text("+ Kampanya oluştur · 50 BP")
+                    Text("+ Test oluştur · 50 BP")
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
             if (loading) item { CircularProgressIndicator(Modifier.padding(18.dp)) }
-            else if (campaigns.isEmpty()) item { TestEmptyCard("Henüz kampanya yok", "Kampanya oluşturduğunda burada görünecek.") }
+            else if (campaigns.isEmpty()) item { TestEmptyCard("Henüz testin yok", "İlk testini oluşturduğunda burada görünecek.") }
             else items(campaigns, key = { it.id }) { item ->
                 var active by remember(item.id) { mutableIntStateOf(0) }
                 LaunchedEffect(item.id, refresh) {
@@ -183,7 +183,7 @@ fun TestlerimRedesignScreen() {
             onCreate = { name, url, desc, category, target, android ->
                 withContext(Dispatchers.IO) { repo.createCampaign(name, url, desc, category, target, android) }
             },
-            onDone = { message = "Kampanya oluşturuldu."; refresh++ }
+            onDone = { message = "Test oluşturuldu."; refresh++ }
         )
     }
 }
@@ -508,7 +508,7 @@ private fun CreateCampaignMiniDialog(
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if(!busy) onDismiss() },
-        title = { Text("Kampanya oluştur") },
+        title = { Text("Test oluştur") },
         text = {
             Column(Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Uygulama adı") }, singleLine = true)
