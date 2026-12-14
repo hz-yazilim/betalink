@@ -177,7 +177,7 @@ fun TestlerimRedesignScreen() {
     }
 }
 
-private fun testDisplayCampaignName(name: String): String = if (name.equals("BetaLink", ignoreCase = true)) "MetaLink" else name
+private fun testDisplayCampaignName(name: String): String = name
 
 @Composable
 private fun TestMetricGrid(values: List<Pair<String, String>>) {
