@@ -121,6 +121,12 @@ class AdminApiRepository(context: Context) {
         return if (code in 200..299) null else error(body)
     }
 
+    fun deleteSupportTicket(id: String): String? {
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val (code, body) = call("POST", token, JSONObject().put("action", "delete_support_ticket").put("ticket_id", id))
+        return if (code in 200..299) null else error(body)
+    }
+
     fun resolveSupportTicket(id: String, reply: String): String? {
         val token = sessions.read()?.first ?: return "Oturum bulunamadı."
         val (code, body) = call("POST", token, JSONObject()
