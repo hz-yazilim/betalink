@@ -14,6 +14,7 @@ import java.net.URLEncoder
 
 data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "", val joinedAt: String = "", val deviceModel: String = "")
 data class TesterGroup(val id: String, val name: String, val description: String, val isPrivate: Boolean, val membershipStatus: String?, val isCreator: Boolean)
+data class GroupSharePreview(val groupId: String, val name: String, val description: String, val isPrivate: Boolean, val approvedMembers: Int, val pendingMembers: Int)
 data class GroupMember(val id: String, val userId: String, val status: String, val displayName: String = "", val email: String = "", val playTestEmail: String = "", val sharesPlayTestEmail: Boolean = false, val accountEmail: String = "")
 data class DirectoryPerson(val id: String, val displayName: String, val canReceiveInvites: Boolean, val publicEmail: String = "", val bio: String = "", val avatarUrl: String = "")
 data class PublicUserProfile(
@@ -221,6 +222,38 @@ class CampaignRepository(context: Context) {
         val body = JSONObject().put("p_name", name.trim()).put("p_description", description.trim()).put("p_is_private", privateGroup)
         val (status, response) = call("/rest/v1/rpc/betalink_create_group", "POST", token, body)
         return if (status in 200..299) null else message(response)
+    }
+
+    fun createGroupShareLink(groupId: String): Pair<String?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call("/rest/v1/rpc/betalink_create_group_share_link", "POST", token, JSONObject().put("p_group_id", groupId))
+        if (status !in 200..299) return null to message(body)
+        val value = runCatching { org.json.JSONTokener(body).nextValue().toString().trim('"') }.getOrNull()
+        return value?.takeIf { it.matches(Regex("^[a-f0-9]{32}$")) } to if (value.isNullOrBlank()) "Davet bağlantısı oluşturulamadı." else null
+    }
+
+    fun revokeGroupShareLink(groupId: String): String? {
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val (status, body) = call("/rest/v1/rpc/betalink_revoke_group_share_link", "POST", token, JSONObject().put("p_group_id", groupId))
+        return if (status in 200..299) null else message(body)
+    }
+
+    fun groupSharePreview(inviteToken: String): Pair<GroupSharePreview?, String?> {
+        val (status, body) = call("/rest/v1/rpc/betalink_get_group_share_preview", "POST", null, JSONObject().put("p_token", inviteToken))
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONObject(body)
+            GroupSharePreview(
+                row.getString("group_id"), row.optString("name"), row.optString("description"),
+                row.optBoolean("is_private"), row.optInt("approved_members"), row.optInt("pending_members")
+            ) to null
+        } catch (_: Exception) { null to "Grup davet bilgileri okunamadı." }
+    }
+
+    fun joinGroupByShareToken(inviteToken: String): String? {
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val (status, body) = call("/rest/v1/rpc/betalink_join_group_by_share_token", "POST", token, JSONObject().put("p_token", inviteToken))
+        return if (status in 200..299) null else message(body)
     }
 
     fun joinGroup(group: TesterGroup): String? {
