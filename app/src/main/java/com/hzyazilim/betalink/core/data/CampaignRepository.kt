@@ -12,7 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "", val joinedAt: String = "")
+data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "", val joinedAt: String = "", val deviceModel: String = "")
 data class TesterGroup(val id: String, val name: String, val description: String, val isPrivate: Boolean, val membershipStatus: String?, val isCreator: Boolean)
 data class GroupMember(val id: String, val userId: String, val status: String, val displayName: String = "", val email: String = "", val playTestEmail: String = "", val sharesPlayTestEmail: Boolean = false, val accountEmail: String = "")
 data class DirectoryPerson(val id: String, val displayName: String, val canReceiveInvites: Boolean, val publicEmail: String = "", val bio: String = "", val avatarUrl: String = "")
@@ -1001,7 +1001,25 @@ class CampaignRepository(context: Context) {
             val rows = JSONArray(accountResponse.second)
             (0 until rows.length()).associate { val row = rows.getJSONObject(it); row.optString("tester_id") to row.optString("account_email") }
         } else emptyMap()
-        return base.map { it.copy(displayName = names[it.testerId].orEmpty(), email = emails[it.testerId].orEmpty(), accountEmail = accountEmails[it.testerId].orEmpty()) } to null
+        val deviceResponse = call(
+            "/rest/v1/rpc/betalink_campaign_tester_devices",
+            "POST", token, JSONObject().put("p_campaign_id", campaignId)
+        )
+        val devices = if (deviceResponse.first in 200..299) {
+            val rows = JSONArray(deviceResponse.second)
+            (0 until rows.length()).associate {
+                val row = rows.getJSONObject(it)
+                row.optString("tester_id") to row.optString("device_model")
+            }
+        } else emptyMap()
+        return base.map {
+            it.copy(
+                displayName = names[it.testerId].orEmpty(),
+                email = emails[it.testerId].orEmpty(),
+                accountEmail = accountEmails[it.testerId].orEmpty(),
+                deviceModel = devices[it.testerId].orEmpty()
+            )
+        } to null
     }
 
     fun campaignTesterNotes(campaignId: String, testerId: String): Pair<List<String>, String?> {
