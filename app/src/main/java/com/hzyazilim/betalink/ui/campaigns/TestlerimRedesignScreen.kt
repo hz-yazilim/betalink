@@ -116,10 +116,11 @@ fun TestlerimRedesignScreen() {
             else if (campaigns.isEmpty()) item { TestEmptyCard("Henüz testin yok", "İlk testini oluşturduğunda burada görünecek.") }
             else items(campaigns, key = { it.id }) { item ->
                 var active by remember(item.id) { mutableIntStateOf(0) }
+                var pendingApplications by remember(item.id) { mutableIntStateOf(0) }
                 LaunchedEffect(item.id, refresh) {
-                    active = withContext(Dispatchers.IO) { repo.applicants(item.id) }.first.count {
-                        it.status in listOf("accepted", "opted_in", "active", "completed")
-                    }
+                    val members = withContext(Dispatchers.IO) { repo.applicants(item.id) }.first
+                    active = members.count { it.status in listOf("accepted", "opted_in", "active", "completed") }
+                    pendingApplications = members.count { it.status in listOf("applied", "waitlisted") }
                 }
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D2E))) {
@@ -129,7 +130,10 @@ fun TestlerimRedesignScreen() {
                                 Text(testDisplayCampaignName(item.appName), style = MaterialTheme.typography.titleLarge)
                                 Text("Durum: " + item.status + " · Hedef: " + item.targetTesters + " tester", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(active.toString() + "/" + item.targetTesters, color = MaterialTheme.colorScheme.secondary)
+                            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                                Text(active.toString() + "/" + item.targetTesters, color = MaterialTheme.colorScheme.secondary)
+                                Text("$pendingApplications başvuru", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                            }
                         }
                         LinearProgressIndicator(progress = { (active.toFloat() / item.targetTesters.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Button(onClick = { campaign = item; section = null; tester = null }, modifier = Modifier.fillMaxWidth()) { Text("Detaylar  ⌄") }
