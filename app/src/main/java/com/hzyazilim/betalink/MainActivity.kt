@@ -509,7 +509,7 @@ private fun HomeScreen(
     var dashboardRefresh by remember { mutableIntStateOf(0) }
     var whatsappGroupUrl by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(dailyLoginMessage) {
         val result = withContext(Dispatchers.IO) { repository.walletSnapshot() }
         wallet = result.first
         walletMessage = result.second
