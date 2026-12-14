@@ -980,27 +980,50 @@ class CampaignRepository(context: Context) {
 
     fun applicants(campaignId: String): Pair<List<CampaignMember>, String?> {
         val token = sessions.read()?.first ?: return emptyList<CampaignMember>() to "Oturum bulunamadı."
+        // Read campaign membership and profile names through an owner-checked RPC.
+        // This avoids silently losing tester names when direct profiles SELECT is restricted.
         val (status, body) = call(
-            "/rest/v1/campaign_members?select=id,tester_id,status,joined_at&campaign_id=eq.$campaignId&order=joined_at.asc",
-            "GET", token
+            "/rest/v1/rpc/betalink_campaign_members_with_profiles",
+            "POST", token, JSONObject().put("p_campaign_id", campaignId)
         )
         if (status !in 200..299) return emptyList<CampaignMember>() to message(body)
-        val array = JSONArray(body)
+        val array = try { JSONArray(body) } catch (_: Exception) {
+            return emptyList<CampaignMember>() to "Tester kayıtları okunamadı: sunucu yanıtı geçersiz."
+        }
         val base = (0 until array.length()).map { i ->
-            val j = array.getJSONObject(i)
-            CampaignMember(j.getString("id"), j.getString("tester_id"), j.optString("status"), joinedAt = j.optString("joined_at"))
+            val row = array.getJSONObject(i)
+            CampaignMember(
+                id = row.optString("id"),
+                testerId = row.optString("tester_id"),
+                status = row.optString("status"),
+                displayName = row.optString("display_name"),
+                joinedAt = row.optString("joined_at")
+            )
         }
         if (base.isEmpty()) return emptyList<CampaignMember>() to null
-        val ids = base.map { it.testerId }.distinct().joinToString(",")
-        val (profileStatus, profileBody) = call("/rest/v1/profiles?select=user_id,display_name&user_id=in.($ids)", "GET", token)
-        val names = if (profileStatus in 200..299) { val rows = JSONArray(profileBody); (0 until rows.length()).associate { val row = rows.getJSONObject(it); row.optString("user_id") to row.optString("display_name") } } else emptyMap()
+
         val (emailStatus, emailBody) = call("/rest/v1/rpc/betalink_public_contact_emails", "POST", token, JSONObject())
-        val emails = if (emailStatus in 200..299) { val rows = JSONArray(emailBody); (0 until rows.length()).associate { val row = rows.getJSONObject(it); row.optString("user_id") to row.optString("contact_email") } } else emptyMap()
-        val accountResponse = call("/rest/v1/rpc/betalink_campaign_member_account_emails", "POST", token, JSONObject().put("p_campaign_id", campaignId))
+        if (emailStatus !in 200..299) return emptyList<CampaignMember>() to message(emailBody)
+        val emails = try {
+            val rows = JSONArray(emailBody)
+            (0 until rows.length()).associate {
+                val row = rows.getJSONObject(it)
+                row.optString("user_id") to row.optString("contact_email")
+            }
+        } catch (_: Exception) { emptyMap() }
+
+        val accountResponse = call(
+            "/rest/v1/rpc/betalink_campaign_member_account_emails",
+            "POST", token, JSONObject().put("p_campaign_id", campaignId)
+        )
         val accountEmails = if (accountResponse.first in 200..299) {
             val rows = JSONArray(accountResponse.second)
-            (0 until rows.length()).associate { val row = rows.getJSONObject(it); row.optString("tester_id") to row.optString("account_email") }
+            (0 until rows.length()).associate {
+                val row = rows.getJSONObject(it)
+                row.optString("tester_id") to row.optString("account_email")
+            }
         } else emptyMap()
+
         val deviceResponse = call(
             "/rest/v1/rpc/betalink_campaign_tester_devices",
             "POST", token, JSONObject().put("p_campaign_id", campaignId)
@@ -1012,12 +1035,12 @@ class CampaignRepository(context: Context) {
                 row.optString("tester_id") to row.optString("device_model")
             }
         } else emptyMap()
-        return base.map {
-            it.copy(
-                displayName = names[it.testerId].orEmpty(),
-                email = emails[it.testerId].orEmpty(),
-                accountEmail = accountEmails[it.testerId].orEmpty(),
-                deviceModel = devices[it.testerId].orEmpty()
+
+        return base.map { member ->
+            member.copy(
+                email = emails[member.testerId].orEmpty(),
+                accountEmail = accountEmails[member.testerId].orEmpty(),
+                deviceModel = devices[member.testerId].orEmpty()
             )
         } to null
     }
