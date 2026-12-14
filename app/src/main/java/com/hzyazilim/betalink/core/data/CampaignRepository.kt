@@ -12,7 +12,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "")
+data class CampaignMember(val id: String, val testerId: String, val status: String, val displayName: String = "", val email: String = "", val accountEmail: String = "", val joinedAt: String = "")
 data class TesterGroup(val id: String, val name: String, val description: String, val isPrivate: Boolean, val membershipStatus: String?, val isCreator: Boolean)
 data class GroupMember(val id: String, val userId: String, val status: String, val displayName: String = "", val email: String = "", val playTestEmail: String = "", val sharesPlayTestEmail: Boolean = false, val accountEmail: String = "")
 data class DirectoryPerson(val id: String, val displayName: String, val canReceiveInvites: Boolean, val publicEmail: String = "", val bio: String = "", val avatarUrl: String = "")
@@ -981,14 +981,14 @@ class CampaignRepository(context: Context) {
     fun applicants(campaignId: String): Pair<List<CampaignMember>, String?> {
         val token = sessions.read()?.first ?: return emptyList<CampaignMember>() to "Oturum bulunamadı."
         val (status, body) = call(
-            "/rest/v1/campaign_members?select=id,tester_id,status&campaign_id=eq.$campaignId&order=joined_at.asc",
+            "/rest/v1/campaign_members?select=id,tester_id,status,joined_at&campaign_id=eq.$campaignId&order=joined_at.asc",
             "GET", token
         )
         if (status !in 200..299) return emptyList<CampaignMember>() to message(body)
         val array = JSONArray(body)
         val base = (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
-            CampaignMember(j.getString("id"), j.getString("tester_id"), j.optString("status"))
+            CampaignMember(j.getString("id"), j.getString("tester_id"), j.optString("status"), joinedAt = j.optString("joined_at"))
         }
         if (base.isEmpty()) return emptyList<CampaignMember>() to null
         val ids = base.map { it.testerId }.distinct().joinToString(",")
