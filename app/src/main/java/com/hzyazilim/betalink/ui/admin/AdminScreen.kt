@@ -58,6 +58,7 @@ fun AdminScreen(onClose: () -> Unit) {
     var selectedDeleteUser by remember { mutableStateOf<AdminUser?>(null) }
     var selectedDeleteGroup by remember { mutableStateOf<AdminGroup?>(null) }
     var selectedDeleteCampaign by remember { mutableStateOf<AdminCampaign?>(null) }
+    var selectedDeleteSupport by remember { mutableStateOf<AdminSupportTicket?>(null) }
     var showDeleteAllUsers by remember { mutableStateOf(false) }
     var deleteAllPhrase by remember { mutableStateOf("") }
     var bulkDeleting by remember { mutableStateOf(false) }
@@ -269,13 +270,13 @@ fun AdminScreen(onClose: () -> Unit) {
             if (data.supportTickets.isEmpty()) Text("Açık destek talebi yok.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
                 data.supportTickets.forEach { ticket ->
-                    SupportTicketCard(ticket) { reply ->
+                    SupportTicketCard(ticket, onReply = { reply ->
                         scope.launch {
                             val error = withContext(Dispatchers.IO) { repository.resolveSupportTicket(ticket.id, reply) }
                             message = error ?: "Destek talebi yanıtlandı."
                             if (error == null) refresh++
                         }
-                    }
+                    }, onDelete = { selectedDeleteSupport = ticket })
                 }
             }
         }
@@ -348,6 +349,25 @@ fun AdminScreen(onClose: () -> Unit) {
         )
     }
 
+    selectedDeleteSupport?.let { ticket ->
+        AlertDialog(
+            onDismissRequest = { selectedDeleteSupport = null },
+            title = { Text("Destek talebi silinsin mi?") },
+            text = { Text("${ticket.subject} başlıklı destek talebi kalıcı olarak silinecek. Bu işlem geri alınamaz.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val error = withContext(Dispatchers.IO) { repository.deleteSupportTicket(ticket.id) }
+                        message = error ?: "Destek talebi silindi."
+                        selectedDeleteSupport = null
+                        if (error == null) refresh++
+                    }
+                }) { Text("Kalıcı sil", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { selectedDeleteSupport = null }) { Text("Vazgeç") } }
+        )
+    }
+
     selectedDeleteGroup?.let { group ->
         AlertDialog(
             onDismissRequest = { selectedDeleteGroup = null },
@@ -412,7 +432,7 @@ private fun ReportCard(report: AdminReport, onResolve: (String) -> Unit, onBlock
 }
 
 @Composable
-private fun SupportTicketCard(ticket: AdminSupportTicket, onReply: (String) -> Unit) {
+private fun SupportTicketCard(ticket: AdminSupportTicket, onReply: (String) -> Unit, onDelete: () -> Unit) {
     var reply by remember(ticket.id) { mutableStateOf("") }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
@@ -422,6 +442,9 @@ private fun SupportTicketCard(ticket: AdminSupportTicket, onReply: (String) -> U
             OutlinedTextField(reply, { reply = it }, label = { Text("Destek yanıtı") }, minLines = 2)
             Button(onClick = { onReply(reply) }, enabled = reply.trim().length >= 2, modifier = Modifier.fillMaxWidth()) {
                 Text("Yanıtla ve kapat")
+            }
+            TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                Text("Destek talebini sil", color = MaterialTheme.colorScheme.error)
             }
         }
     }
