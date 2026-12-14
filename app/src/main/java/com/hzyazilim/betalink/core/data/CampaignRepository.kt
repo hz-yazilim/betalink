@@ -69,7 +69,8 @@ data class Campaign(
     val status: String,
     val minimumAndroid: Int?,
     val membershipStatus: String? = null,
-    val joinedAt: String? = null
+    val joinedAt: String? = null,
+    val participantCount: Int = 0
 )
 
 class CampaignRepository(context: Context) {
@@ -119,6 +120,14 @@ class CampaignRepository(context: Context) {
             "GET", token
         )
         if (status !in 200..299) return emptyList<Campaign>() to message(body)
+        val countsResponse = call("/rest/v1/rpc/betalink_public_campaign_member_counts", "POST", token, JSONObject())
+        val participantCounts = if (countsResponse.first in 200..299) {
+            val rows = JSONArray(countsResponse.second)
+            (0 until rows.length()).associate { i ->
+                val row = rows.getJSONObject(i)
+                row.optString("campaign_id") to row.optInt("member_count")
+            }
+        } else emptyMap()
         val array = JSONArray(body)
         return (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
@@ -126,7 +135,8 @@ class CampaignRepository(context: Context) {
                 j.getString("id"), j.getString("app_name"), j.optString("description"),
                 j.optString("category"), j.getString("play_opt_in_url"),
                 j.optInt("target_testers", 12), j.optString("status"),
-                if (j.isNull("minimum_android_version")) null else j.optInt("minimum_android_version")
+                if (j.isNull("minimum_android_version")) null else j.optInt("minimum_android_version"),
+                participantCount = participantCounts[j.getString("id")] ?: 0
             )
         }.filter { it.minimumAndroid == null || it.minimumAndroid <= (Build.VERSION.RELEASE.substringBefore(".").toIntOrNull() ?: Build.VERSION.SDK_INT) } to null
     }
