@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.hzyazilim.betalink.core.admin.AdminApiRepository
 import com.hzyazilim.betalink.core.admin.AdminDashboard
 import com.hzyazilim.betalink.core.admin.AdminGroup
+import com.hzyazilim.betalink.core.admin.AdminCampaign
 import com.hzyazilim.betalink.core.admin.AdminReport
 import com.hzyazilim.betalink.core.admin.AdminSupportTicket
 import com.hzyazilim.betalink.core.admin.AdminUser
@@ -56,6 +57,10 @@ fun AdminScreen(onClose: () -> Unit) {
     var userSearch by remember { mutableStateOf("") }
     var selectedDeleteUser by remember { mutableStateOf<AdminUser?>(null) }
     var selectedDeleteGroup by remember { mutableStateOf<AdminGroup?>(null) }
+    var selectedDeleteCampaign by remember { mutableStateOf<AdminCampaign?>(null) }
+    var showDeleteAllUsers by remember { mutableStateOf(false) }
+    var deleteAllPhrase by remember { mutableStateOf("") }
+    var bulkDeleting by remember { mutableStateOf(false) }
     var bpReason by remember { mutableStateOf("Yönetici puan düzenlemesi") }
     var newGroupName by remember { mutableStateOf("") }
     var newGroupDescription by remember { mutableStateOf("") }
@@ -195,6 +200,15 @@ fun AdminScreen(onClose: () -> Unit) {
                     TextButton(onClick = { selectedDeleteUser = target }) { Text("Kullanıcıyı sil", color = MaterialTheme.colorScheme.error) }
                 }
             }
+            Text("Tüm kullanıcı hesapları", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp))
+            Text("Yönetici hesabı korunur. Diğer tüm kullanıcı hesapları ve hesaplarına bağlı veriler kalıcı olarak silinir.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Button(
+                onClick = { deleteAllPhrase = ""; showDeleteAllUsers = true },
+                enabled = data.usersList.any { it.email.lowercase() != "hz.yazilimm@gmail.com" } && !bulkDeleting,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (bulkDeleting) "Toplu silme sürüyor…" else "Tüm kullanıcıları kalıcı olarak sil") }
+
             Text("Grup yönetimi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp))
             OutlinedTextField(newGroupName, { newGroupName = it.take(80) }, label = { Text("Yeni grup adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(newGroupDescription, { newGroupDescription = it.take(1000) }, label = { Text("Açıklama") }, modifier = Modifier.fillMaxWidth())
@@ -214,6 +228,17 @@ fun AdminScreen(onClose: () -> Unit) {
                     TextButton(onClick = { selectedDeleteGroup = group }) {
                         Text("Sil", color = MaterialTheme.colorScheme.error)
                     }
+                }
+            }
+            Text("Test kampanyaları", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp))
+            if (data.campaignsList.isEmpty()) Text("Kayıtlı test kampanyası yok.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            data.campaignsList.forEach { item ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, style = MaterialTheme.typography.bodyMedium)
+                        Text("${item.status} · ${item.ownerName.ifBlank { "Geliştirici bilgisi yok" }}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { selectedDeleteCampaign = item }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
                 }
             }
             Text("Bekleyen şikâyetler", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp))
@@ -274,6 +299,52 @@ fun AdminScreen(onClose: () -> Unit) {
                 }) { Text("Evet, kalıcı sil", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { selectedDeleteUser = null }) { Text("Vazgeç") } }
+        )
+    }
+
+    selectedDeleteCampaign?.let { item ->
+        AlertDialog(
+            onDismissRequest = { selectedDeleteCampaign = null },
+            title = { Text("Test kampanyası kalıcı olarak silinsin mi?") },
+            text = { Text("${item.name} kampanyası ve ilişkili tester, görev, teslim, bildirim ve rapor kayıtları veritabanındaki ilişki kurallarına göre silinebilir. Bu işlem geri alınamaz.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val error = withContext(Dispatchers.IO) { repository.deleteCampaign(item.id) }
+                        message = error ?: "Test kampanyası ve ilişkili kayıtları silindi."
+                        selectedDeleteCampaign = null
+                        if (error == null) refresh++
+                    }
+                }) { Text("Evet, kampanyayı sil", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { selectedDeleteCampaign = null }) { Text("Vazgeç") } }
+        )
+    }
+
+    if (showDeleteAllUsers) {
+        AlertDialog(
+            onDismissRequest = { if (!bulkDeleting) showDeleteAllUsers = false },
+            title = { Text("TÜM KULLANICILAR SİLİNECEK") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bu işlem yönetici hesabı dışındaki bütün hesapları ve onlara bağlı kişisel verileri kalıcı olarak siler. Geri alınamaz.")
+                    Text("Onaylamak için aşağıya TAMAMEN SİL yaz.", color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(deleteAllPhrase, { deleteAllPhrase = it.take(20) }, label = { Text("Onay metni") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = deleteAllPhrase == "TAMAMEN SİL" && !bulkDeleting, onClick = {
+                    scope.launch {
+                        bulkDeleting = true
+                        val result = withContext(Dispatchers.IO) { repository.deleteAllUsers() }
+                        message = result.second ?: "${result.first ?: 0} kullanıcı hesabı kalıcı olarak silindi. Yönetici hesabı korundu."
+                        bulkDeleting = false
+                        showDeleteAllUsers = false
+                        if (result.second == null) refresh++
+                    }
+                }) { Text(if (bulkDeleting) "Siliniyor…" else "Tümünü kalıcı sil", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !bulkDeleting, onClick = { showDeleteAllUsers = false }) { Text("Vazgeç") } }
         )
     }
 
