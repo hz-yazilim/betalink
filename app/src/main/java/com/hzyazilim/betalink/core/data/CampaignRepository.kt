@@ -867,6 +867,25 @@ class CampaignRepository(context: Context) {
         return if (status in 200..299) null else message(response)
     }
 
+    fun unreadNotificationCount(): Pair<Int, String?> {
+        val token = sessions.read()?.first ?: return 0 to "Oturum bulunamadı."
+        var total = 0
+        var offset = 0
+        val pageSize = 1000
+        while (true) {
+            val (status, body) = call(
+                "/rest/v1/notifications?select=id&read_at=is.null&order=created_at.desc&offset=$offset&limit=$pageSize",
+                "GET", token
+            )
+            if (status !in 200..299) return 0 to message(body)
+            val page = JSONArray(body)
+            total += page.length()
+            if (page.length() < pageSize) break
+            offset += pageSize
+        }
+        return total to null
+    }
+
     fun listNotifications(): Pair<List<BetalinkNotification>, String?> {
         val token = sessions.read()?.first ?: return emptyList<BetalinkNotification>() to "Oturum bulunamadı."
         val (status, body) = call(

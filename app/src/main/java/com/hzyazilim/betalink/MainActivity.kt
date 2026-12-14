@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -123,6 +124,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 private val BetalinkColors = darkColorScheme(
     primary = Color(0xFF8B8CFF),
@@ -223,6 +225,7 @@ fun BetalinkApp(
     }
     var deleteMessage by remember { mutableStateOf<String?>(null) }
     var showNotifications by remember { mutableStateOf(false) }
+    var notificationRefreshKey by remember { mutableIntStateOf(0) }
     var showAdminPanel by remember { mutableStateOf(false) }
     var showSupport by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
@@ -323,6 +326,7 @@ fun BetalinkApp(
                                 onMyTests = { selectedTab = 4 },
                                 onProfile = { selectedTab = 5 },
                                 onNotifications = { showNotifications = true },
+                                notificationRefreshKey = notificationRefreshKey,
                                 onHowItWorks = { showHowItWorks = true },
                                 dailyLoginMessage = dailyLoginMessage
                             )
@@ -401,7 +405,7 @@ fun BetalinkApp(
         HowItWorksDialog(onDismiss = { showHowItWorks = false })
     }
 
-    if (showNotifications) NotificationsDialog(onDismiss = { showNotifications = false })
+    if (showNotifications) NotificationsDialog(onDismiss = { showNotifications = false; notificationRefreshKey++ })
     if (showNotificationPermissionInfo) {
         AlertDialog(
             onDismissRequest = {
@@ -497,6 +501,7 @@ private fun HomeScreen(
     onMyTests: () -> Unit,
     onProfile: () -> Unit,
     onNotifications: () -> Unit,
+    notificationRefreshKey: Int,
     onHowItWorks: () -> Unit,
     dailyLoginMessage: String?
 ) {
@@ -508,6 +513,15 @@ private fun HomeScreen(
     var dailySummaryMessage by remember { mutableStateOf<String?>(null) }
     var dashboardRefresh by remember { mutableIntStateOf(0) }
     var whatsappGroupUrl by remember { mutableStateOf<String?>(null) }
+    var unreadNotificationCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(notificationRefreshKey) {
+        while (true) {
+            val result = withContext(Dispatchers.IO) { repository.unreadNotificationCount() }
+            if (result.second == null) unreadNotificationCount = result.first
+            delay(60_000)
+        }
+    }
 
     LaunchedEffect(dailyLoginMessage) {
         val result = withContext(Dispatchers.IO) { repository.walletSnapshot() }
@@ -530,7 +544,7 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Top Bar
-        TopBar(onNotifications = onNotifications)
+        TopBar(unreadNotificationCount = unreadNotificationCount, onNotifications = onNotifications)
 
         Spacer(Modifier.height(10.dp))
 
@@ -790,7 +804,7 @@ private fun HowStepCard(number: String, title: String, description: String) {
 }
 
 @Composable
-private fun TopBar(onNotifications: () -> Unit) {
+private fun TopBar(unreadNotificationCount: Int, onNotifications: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -850,9 +864,29 @@ private fun TopBar(onNotifications: () -> Unit) {
             ) {
                 Icon(
                     imageVector = Icons.Filled.Notifications,
-                    contentDescription = "Bildirimler",
+                    contentDescription = if (unreadNotificationCount > 0) "$unreadNotificationCount okunmamış bildirim" else "Bildirimler",
                     tint = Color(0xFF8B8CFF)
                 )
+            }
+            if (unreadNotificationCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 5.dp, y = (-5).dp)
+                        .defaultMinSize(minWidth = 19.dp, minHeight = 19.dp)
+                        .background(Color(0xFFE53945), CircleShape)
+                        .border(1.5.dp, Color(0xFF070B18), CircleShape)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
