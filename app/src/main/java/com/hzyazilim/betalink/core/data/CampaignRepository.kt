@@ -43,6 +43,7 @@ data class TaskSubmission(val id: String, val taskTitle: String, val testerId: S
 data class FeedbackItem(val id: String, val testerId: String, val rating: Int?, val body: String, val status: String, val reply: String?)
 data class BetalinkNotification(val id: String, val title: String, val body: String, val read: Boolean, val createdAt: String)
 data class BetaWallet(val balance: Int, val lifetimeEarned: Int, val completedSupportTests: Int)
+data class DailyLoginReward(val claimed: Boolean, val amount: Int, val balance: Int)
 data class DailyDashboardSummary(val activeGroups: Int, val groupsCheckedToday: Int, val pendingGroupCompletions: Int, val activeCampaigns: Int, val campaignsCheckedToday: Int, val pendingTasks: Int) {
     val pendingGroupCheckins: Int get() = (activeGroups - groupsCheckedToday).coerceAtLeast(0)
     val pendingCampaignCheckins: Int get() = (activeCampaigns - campaignsCheckedToday).coerceAtLeast(0)
@@ -749,6 +750,30 @@ class CampaignRepository(context: Context) {
         } catch (_: Exception) {
             null to "Günlük test özeti okunamadı."
         }
+    }
+
+    fun claimDailyLoginReward(): Pair<DailyLoginReward?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call("/rest/v1/rpc/betalink_claim_daily_login_reward", "POST", token, JSONObject())
+        if (status !in 200..299) return null to message(body)
+        return try {
+            val row = JSONObject(body)
+            DailyLoginReward(row.optBoolean("claimed"), row.optInt("amount"), row.optInt("balance")) to null
+        } catch (_: Exception) {
+            null to "Günlük giriş ödülü sonucu okunamadı."
+        }
+    }
+
+    fun publicCommunitySettings(): Pair<String?, String?> {
+        val token = sessions.read()?.first ?: return null to "Oturum bulunamadı."
+        val (status, body) = call(
+            "/rest/v1/betalink_app_settings?select=setting_value&setting_key=eq.whatsapp_group_url&limit=1",
+            "GET", token
+        )
+        if (status !in 200..299) return null to message(body)
+        val rows = JSONArray(body)
+        val value = rows.optJSONObject(0)?.optString("setting_value")?.takeIf { it.isNotBlank() && it != "null" }
+        return value to null
     }
 
     fun walletSnapshot(): Pair<BetaWallet?, String?> {
