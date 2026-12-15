@@ -974,6 +974,18 @@ class CampaignRepository(context: Context) {
         } to null
     }
 
+    fun markAllNotificationsRead(): String? {
+        val token = sessions.read()?.first ?: return "Oturum bulunamadı."
+        val body = JSONObject().put("read_at", utcNow())
+        val (status, response) = call(
+            "/rest/v1/notifications?read_at=is.null",
+            "PATCH",
+            token,
+            body
+        )
+        return if (status in 200..299) null else message(response)
+    }
+
     fun markNotificationRead(id: String): String? {
         val token = sessions.read()?.first ?: return "Oturum bulunamadı."
         val body = JSONObject().put("read_at", utcNow())
